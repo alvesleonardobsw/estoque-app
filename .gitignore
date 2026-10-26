@@ -46,3 +46,6 @@ next-env.d.ts
 
 # claude code (configuração pessoal)
 .claude/settings.local.json
+
+# notas locais do Claude Code (IDs dos projetos Supabase etc.)
+CLAUDE.local.md
