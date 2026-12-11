@@ -18,7 +18,7 @@ describe("enviarTelegram", () => {
     const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://api.telegram.org/bot123:abc/sendMessage");
     expect(init.method).toBe("POST");
-    expect(JSON.parse(String(init.body))).toMatchObject({ chat_id: "-500", text: "oi" });
+    expect(JSON.parse(String(init.body))).toMatchObject({ chat_id: "-500", text: "oi", parse_mode: "HTML" });
   });
 
   it("sem token ou sem grupo nao chama a API", async () => {
@@ -61,8 +61,15 @@ describe("chatDoComandoEstoque", () => {
     expect(chatDoComandoEstoque(mensagem(" /Estoque agora"))).toBe("-5369635055");
   });
 
+  it("aceita a palavra estoque sozinha, sem barra", () => {
+    expect(chatDoComandoEstoque(mensagem("estoque"))).toBe("-5369635055");
+    expect(chatDoComandoEstoque(mensagem(" Estoque? "))).toBe("-5369635055");
+    expect(chatDoComandoEstoque(mensagem("ESTOQUE!"))).toBe("-5369635055");
+  });
+
   it("ignora outras mensagens e updates sem texto", () => {
     expect(chatDoComandoEstoque(mensagem("quanto tem de estoque?"))).toBeNull();
+    expect(chatDoComandoEstoque(mensagem("estoque acabou"))).toBeNull();
     expect(chatDoComandoEstoque(mensagem("/estoques"))).toBeNull();
     expect(chatDoComandoEstoque(mensagem(undefined))).toBeNull();
     expect(chatDoComandoEstoque({ update_id: 2, my_chat_member: {} })).toBeNull();

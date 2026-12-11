@@ -24,13 +24,13 @@ function normalizarTexto(valor: string) {
     .toLowerCase();
 }
 
-function ordemSabor(sabor: string) {
+export function ordemSabor(sabor: string) {
   const indice = ORDEM_SABORES.indexOf(normalizarTexto(sabor));
   return indice === -1 ? ORDEM_SABORES.length : indice;
 }
 
 // "Empadão de Frango 350g" -> tipo "Empadão", sabor "Frango", tamanho "350g" (350 gramas).
-function interpretarNome(nome: string) {
+export function interpretarNome(nome: string) {
   const match = nome.trim().match(/^(.+?)\s+de\s+(.+?)\s+(\d+(?:[.,]\d+)?)\s*(kg|g)$/i);
   if (!match) return null;
   const [, tipo, sabor, numero, unidade] = match;
