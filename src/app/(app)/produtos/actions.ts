@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth";
 import { getSupabaseClient, hasSupabaseEnv, mensagemErro } from "@/lib/supabase";
 import { montarBlocosCardapio, type BlocoCardapio } from "@/lib/cardapio";
+import { avisarEstoque, fotoEstoqueParaAviso } from "@/lib/aviso-estoque-servidor";
 
 type ActionState = {
   ok: boolean;
@@ -47,6 +48,7 @@ export async function salvarProduto(_: ActionState, formData: FormData): Promise
   }
 
   const supabase = getSupabaseClient();
+  const estoqueAntes = await fotoEstoqueParaAviso(sessao);
   const { error } = id
     ? await supabase
         .from("produtos")
@@ -71,6 +73,8 @@ export async function salvarProduto(_: ActionState, formData: FormData): Promise
   if (error) {
     return { ok: false, message: `Erro ao salvar produto: ${mensagemErro(error)}` };
   }
+
+  avisarEstoque(sessao, estoqueAntes, id ? "produto editado" : "produto cadastrado");
 
   revalidatePath("/produtos");
   if (id) {

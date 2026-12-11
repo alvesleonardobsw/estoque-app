@@ -44,6 +44,10 @@ export default defineConfig({
       AUTH_TENANT_1: process.env.E2E_TENANT,
       AUTH_APP_NAME_1: "Testes E2E",
       AUTH_SESSION_SECRET: process.env.E2E_SEGREDO_SESSAO,
+      // Os testes nao mandam aviso de estoque no grupo real do Telegram (o .env.local tem o bot).
+      TELEGRAM_BOT_TOKEN: "",
+      TELEGRAM_CHAT_ID: "",
+      TELEGRAM_CHAT_ID_2: "",
     },
   },
 });

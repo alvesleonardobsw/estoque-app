@@ -14,7 +14,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const { credenciaisValidas, criarTokenParaUsuario, getOptionalSession, requireSession } = await import(
+const { contaDoGrupoTelegram, credenciaisValidas, criarTokenParaUsuario, getOptionalSession, requireSession } = await import(
   "./auth"
 );
 
@@ -29,6 +29,8 @@ describe("auth", () => {
     vi.stubEnv("AUTH_PASS_2", "senha-2");
     vi.stubEnv("AUTH_TENANT_2", "tenant-b");
     vi.stubEnv("AUTH_APP_NAME_2", "Outra Loja");
+    vi.stubEnv("TELEGRAM_CHAT_ID", "");
+    vi.stubEnv("TELEGRAM_CHAT_ID_2", " -100 ");
     cookiesMock.token = undefined;
   });
 
@@ -55,6 +57,14 @@ describe("auth", () => {
     });
   });
 
+  describe("contaDoGrupoTelegram", () => {
+    it("acha a conta pelo grupo; grupo desconhecido ou vazio nao acha nada", () => {
+      expect(contaDoGrupoTelegram("-100")).toEqual({ tenantId: "tenant-b", appName: "Outra Loja" });
+      expect(contaDoGrupoTelegram("-999")).toBeNull();
+      expect(contaDoGrupoTelegram("")).toBeNull();
+    });
+  });
+
   describe("sessao", () => {
     it("o token gerado no login abre a sessao com o tenant certo", async () => {
       cookiesMock.token = criarTokenParaUsuario("outra");
@@ -62,7 +72,13 @@ describe("auth", () => {
         username: "outra",
         tenantId: "tenant-b",
         appName: "Outra Loja",
+        telegramChatId: "-100",
       });
+    });
+
+    it("cada conta tem o seu grupo do Telegram; sem variavel fica vazio", async () => {
+      cookiesMock.token = criarTokenParaUsuario("loja");
+      expect((await getOptionalSession())?.telegramChatId).toBe("");
     });
 
     it("recusa token com conteudo alterado", async () => {

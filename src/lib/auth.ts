@@ -9,6 +9,7 @@ type AuthAccount = {
   password: string;
   tenantId: string;
   appName: string;
+  telegramChatId: string;
 };
 
 type SessionPayload = {
@@ -20,6 +21,8 @@ export type AuthSession = {
   username: string;
   tenantId: string;
   appName: string;
+  // Grupo do Telegram que recebe os avisos de estoque desta conta ("" = sem aviso).
+  telegramChatId: string;
 };
 
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 12;
@@ -37,6 +40,7 @@ function criarConta(
   passwordRaw: string | undefined,
   tenantRaw: string | undefined,
   appNameRaw: string | undefined,
+  telegramChatIdRaw: string | undefined,
 ) {
   const username = normalizarTexto(usernameRaw ?? "");
   const password = String(passwordRaw ?? "").trim();
@@ -50,6 +54,7 @@ function criarConta(
     password,
     tenantId,
     appName: String(appNameRaw ?? "").trim() || username,
+    telegramChatId: String(telegramChatIdRaw ?? "").trim(),
   } as AuthAccount;
 }
 
@@ -61,6 +66,7 @@ function getAuthAccounts() {
     process.env.AUTH_PASS,
     process.env.AUTH_TENANT_1,
     process.env.AUTH_APP_NAME_1,
+    process.env.TELEGRAM_CHAT_ID,
   );
   if (conta1) contas.push(conta1);
 
@@ -69,6 +75,7 @@ function getAuthAccounts() {
     process.env.AUTH_PASS_2,
     process.env.AUTH_TENANT_2,
     process.env.AUTH_APP_NAME_2,
+    process.env.TELEGRAM_CHAT_ID_2,
   );
   if (conta2) contas.push(conta2);
 
@@ -131,6 +138,7 @@ function lerSessaoDoToken(token: string | undefined) {
     username: conta.username,
     tenantId: conta.tenantId,
     appName: conta.appName,
+    telegramChatId: conta.telegramChatId,
   } as AuthSession;
 }
 
@@ -145,6 +153,14 @@ export function credenciaisValidas(usuario: string, senha: string) {
   return conta
     ? { username: conta.username, tenantId: conta.tenantId, appName: conta.appName }
     : null;
+}
+
+// Conta dona deste grupo do Telegram (comando /estoque mandado no grupo).
+export function contaDoGrupoTelegram(chatId: string) {
+  const id = chatId.trim();
+  if (!id) return null;
+  const conta = getAuthAccounts().find((item) => item.telegramChatId === id);
+  return conta ? { tenantId: conta.tenantId, appName: conta.appName } : null;
 }
 
 export function criarTokenParaUsuario(username: string) {

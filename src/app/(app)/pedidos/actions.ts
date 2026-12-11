@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth";
 import { getSupabaseClient, hasSupabaseEnv, mensagemErro } from "@/lib/supabase";
 import { ehFormaPagamento } from "@/lib/forma-pagamento";
+import { avisarEstoque, fotoEstoqueParaAviso } from "@/lib/aviso-estoque-servidor";
 
 type ActionState = {
   ok: boolean;
@@ -64,6 +65,7 @@ export async function salvarPedido(_: ActionState, formData: FormData): Promise<
   }
 
   const supabase = getSupabaseClient();
+  const estoqueAntes = await fotoEstoqueParaAviso(sessao);
   const { data, error } = pedidoId
     ? await supabase.rpc("atualizar_pedido", {
         p_tenant_id: sessao.tenantId,
@@ -97,6 +99,8 @@ export async function salvarPedido(_: ActionState, formData: FormData): Promise<
     }
   }
 
+  avisarEstoque(sessao, estoqueAntes, pedidoId ? "pedido editado" : "novo pedido");
+
   revalidatePath("/pedidos");
   revalidatePath("/produtos");
   revalidatePath("/");
@@ -116,10 +120,12 @@ export async function excluirPedido(formData: FormData) {
   if (!pedidoId) return;
 
   const supabase = getSupabaseClient();
-  await supabase.rpc("excluir_pedido", {
+  const estoqueAntes = await fotoEstoqueParaAviso(sessao);
+  const { error } = await supabase.rpc("excluir_pedido", {
     p_tenant_id: sessao.tenantId,
     p_pedido_id: pedidoId,
   });
+  if (!error) avisarEstoque(sessao, estoqueAntes, "pedido excluído");
 
   revalidatePath("/pedidos");
   revalidatePath("/produtos");
@@ -136,11 +142,15 @@ export async function atualizarStatusPedido(formData: FormData) {
   if (status !== "pendente" && status !== "entregue") return;
 
   const supabase = getSupabaseClient();
-  await supabase.rpc("atualizar_status_pedido", {
+  const estoqueAntes = await fotoEstoqueParaAviso(sessao);
+  const { error } = await supabase.rpc("atualizar_status_pedido", {
     p_tenant_id: sessao.tenantId,
     p_pedido_id: pedidoId,
     p_status: status,
   });
+  if (!error) {
+    avisarEstoque(sessao, estoqueAntes, status === "entregue" ? "pedido entregue" : "pedido voltou para pendente");
+  }
 
   revalidatePath("/pedidos");
   revalidatePath("/");
