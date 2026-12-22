@@ -15,6 +15,7 @@ const navItems: NavItem[] = [
   { href: "/clientes", label: "Clientes" },
   { href: "/produtos", label: "Produtos" },
   { href: "/pedidos", label: "Pedidos" },
+  { href: "/financeiro", label: "Financeiro" },
   { href: "/precificacao", label: "Precificacao" },
 ];
 

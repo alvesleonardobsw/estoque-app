@@ -18,6 +18,8 @@ const TABELAS = [
   "precificacao_produtos",
   "precificacao_ingredientes",
   "precificacao_custos_base",
+  "financeiro_lancamentos",
+  "financeiro_config",
 ];
 
 const ID = "00000000-0000-0000-0000-000000000000";
@@ -30,6 +32,7 @@ const FUNCOES: [string, Record<string, unknown>][] = [
   ["atualizar_status_pedido", { p_tenant_id: tenant, p_pedido_id: ID, p_status: "entregue" }],
   ["atualizar_data_entrega_prevista_pedido", { p_tenant_id: tenant, p_pedido_id: ID, p_data_entrega_prevista: null }],
   ["atualizar_forma_pagamento_pedido", { p_tenant_id: tenant, p_pedido_id: ID, p_forma_pagamento: "pix" }],
+  ["atualizar_pago_pedido", { p_tenant_id: tenant, p_pedido_id: ID, p_pago: true }],
   [
     "salvar_produto_precificacao",
     { p_tenant_id: tenant, p_produto_id: null, p_nome: "x", p_preco_venda: 1, p_ingredientes: [] },

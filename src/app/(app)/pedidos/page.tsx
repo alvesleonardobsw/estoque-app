@@ -6,6 +6,7 @@ import Link from "next/link";
 import { faltaPesar, formatarPeso } from "@/lib/travessa";
 import { ConfirmDeletePedidoButton } from "./confirm-delete-button";
 import { FormaPagamentoButton } from "./forma-pagamento-button";
+import { PagoButton } from "./pago-button";
 import { CheckCircleIcon, EditIcon, PrintIcon, UndoIcon } from "@/components/action-icons";
 import { rotuloFormaPagamento } from "@/lib/forma-pagamento";
 import { formatarNumeroPedido } from "@/lib/numero-pedido";
@@ -41,6 +42,7 @@ type PedidoLista = {
   data_entrega_prevista: string | null;
   data_entrega: string | null;
   forma_pagamento: string | null;
+  pago: boolean;
   total: number;
   created_at: string;
   clientes: {
@@ -114,7 +116,7 @@ async function carregarDadosPedidos(tenantId: string, statusFiltro: "todos" | "p
   let pedidosQuery = supabase
     .from("pedidos")
     .select(
-      "id, numero, cliente_id, status, data_entrega_prevista, data_entrega, forma_pagamento, total, created_at, clientes(id, nome), pedido_itens(id, produto_id, quantidade, preco_unitario, subtotal, peso_travessa, peso_total, preco_kg, produtos(nome))",
+      "id, numero, cliente_id, status, data_entrega_prevista, data_entrega, forma_pagamento, pago, total, created_at, clientes(id, nome), pedido_itens(id, produto_id, quantidade, preco_unitario, subtotal, peso_travessa, peso_total, preco_kg, produtos(nome))",
     )
     .eq("tenant_id", tenantId)
     .order("created_at", { ascending: false })
@@ -332,6 +334,13 @@ export default async function PedidosPage({ searchParams }: PageProps) {
                   >
                     {pedido.status === "entregue" ? "Entregue" : "Pendente"}
                   </span>
+                  <span
+                    className={`ml-2 inline-flex rounded-full px-2 py-1 text-xs font-medium ${
+                      pedido.pago ? "bg-green-100 text-green-800" : "bg-red-100 text-red-700"
+                    }`}
+                  >
+                    {pedido.pago ? "Pago" : "Não pago"}
+                  </span>
                 </p>
                 <p className="mt-1 text-sm">
                   Total: <span className="font-semibold text-primary">{formatarMoeda(pedido.total)}</span>
@@ -411,6 +420,7 @@ export default async function PedidosPage({ searchParams }: PageProps) {
                       <EditIcon />
                     </Link>
                     <FormaPagamentoButton pedidoId={pedido.id} formaPagamento={pedido.forma_pagamento} />
+                    <PagoButton pedidoId={pedido.id} pago={pedido.pago} />
                     <form id={`excluir-pedido-${pedido.id}`} action={excluirPedido}>
                       <input type="hidden" name="pedido_id" value={pedido.id} />
                     </form>

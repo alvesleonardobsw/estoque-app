@@ -19,6 +19,7 @@ Controle de estoque, clientes, pedidos e precificação. Next.js 16 (App Router)
 - `src/app/(app)/` — páginas autenticadas; cada módulo tem `page.tsx` (server), `*-form.tsx` (client) e `actions.ts` (server actions).
 - `src/app/login/` e `src/lib/auth.ts` — login próprio por variáveis de ambiente (`AUTH_USER`/`AUTH_PASS`, contas extras com sufixo `_2`), cookie assinado com HMAC (`AUTH_SESSION_SECRET`). Não usa Supabase Auth.
 - Telegram (opcional): actions que mexem no estoque avisam o grupo da conta (`TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`/`_2`) via `src/lib/aviso-estoque-servidor.ts`; o webhook `src/app/api/telegram/route.ts` (protegido por `TELEGRAM_WEBHOOK_SECRET`) responde `/estoque` com o estoque completo. Os testes e2e desligam o bot.
+- Financeiro: `src/lib/financeiro.ts` fecha os meses (vendas dos pedidos pela data de entrega prevista, despesas, retiradas e saldo); `src/lib/planilha.ts` monta o Excel no layout da planilha antiga e `src/lib/xlsx.ts` grava o arquivo (gravador próprio, com gráficos).
 - Multi-tenant: toda consulta filtra por `tenant_id`, vindo da sessão (`AUTH_TENANT_*`). Nunca remova esse filtro.
 - `src/lib/supabase.ts` — cliente com service role, **só no servidor**. Nada de Supabase no client.
 - `supabase/schema.sql` — schema completo e idempotente (`if not exists`). Operações de pedido/estoque são funções SQL (`registrar_pedido`, `atualizar_pedido` etc.) chamadas via `rpc`.

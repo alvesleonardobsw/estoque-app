@@ -180,3 +180,22 @@ export async function atualizarFormaPagamentoPedido(formData: FormData) {
 
   revalidatePath("/pedidos");
 }
+
+export async function atualizarPagoPedido(formData: FormData) {
+  if (!hasSupabaseEnv()) return;
+  const sessao = await requireSession();
+
+  const pedidoId = String(formData.get("pedido_id") ?? "").trim();
+  const pago = String(formData.get("pago") ?? "");
+  if (!pedidoId) return;
+  if (pago !== "sim" && pago !== "nao") return;
+
+  const supabase = getSupabaseClient();
+  await supabase.rpc("atualizar_pago_pedido", {
+    p_tenant_id: sessao.tenantId,
+    p_pedido_id: pedidoId,
+    p_pago: pago === "sim",
+  });
+
+  revalidatePath("/pedidos");
+}
