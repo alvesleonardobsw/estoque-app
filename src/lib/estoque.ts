@@ -35,6 +35,12 @@ export function somarPorProduto(itens: Item[]) {
   return total;
 }
 
+// Estoque livre para vender: o atual menos o reservado em pedidos pendentes (o estoque so e
+// baixado na entrega). Negativo = falta produzir. Mesma conta na tela, na imagem e no Telegram.
+export function estoqueLivre(estoque: number, reservado: number) {
+  return estoque - reservado;
+}
+
 // Quanto de cada produto ja esta prometido para pedidos pendentes (exceto o que esta sendo editado).
 export function reservadoPorProduto(pendentes: PedidoPendente[], excetoPedidoId?: string) {
   return somarPorProduto(pendentes.filter((pedido) => pedido.id !== excetoPedidoId).flatMap((p) => p.itens));

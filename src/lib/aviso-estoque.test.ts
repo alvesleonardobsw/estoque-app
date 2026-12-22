@@ -82,7 +82,7 @@ describe("mensagemEstoqueCompleto", () => {
     );
   });
 
-  it("mostra quanto esta livre quando ha pedidos pendentes, e o que falta quando passa do estoque", () => {
+  it("mostra reservado e livre quando ha pedidos pendentes, e o que falta quando passa do estoque", () => {
     const foto = montarFotoEstoque(
       [frango350, palmito350, { ...calabresa200, nome: "Empadão de Calabresa 350g" }],
       [
@@ -93,7 +93,11 @@ describe("mensagemEstoqueCompleto", () => {
     );
 
     expect(mensagemEstoqueCompleto(foto, "agora")).toContain(
-      ["frango 12 (5 disponíveis)", "palmito 8 (⚠️ faltam 2)", "calabresa 6 (1 disponível)"].join("\n"),
+      [
+        "frango 12 (reservado 7, livre 5)",
+        "palmito 8 (reservado 10, ⚠️ faltam 2)",
+        "calabresa 6 (reservado 5, livre 1)",
+      ].join("\n"),
     );
   });
 
@@ -108,7 +112,7 @@ describe("mensagemEstoqueCompleto", () => {
 });
 
 describe("mensagemAvisoEstoque", () => {
-  it("entrega ou ajuste: seta so no estoque quando estoque e disponivel andam juntos", () => {
+  it("entrega: baixa o estoque e o reservado, o livre fica igual; sem pendentes mostra so o estoque", () => {
     const texto = mensagemAvisoEstoque("pedido entregue", [
       { nome: "Empadão de Frango 350g", antes: { estoque: 12, disponivel: 5 }, depois: { estoque: 9, disponivel: 5 } },
       { nome: "Empadão de Frango 200g", antes: { estoque: 3, disponivel: 3 }, depois: { estoque: 4, disponivel: 4 } },
@@ -122,18 +126,25 @@ describe("mensagemAvisoEstoque", () => {
         "frango 3 → 4",
         "",
         "<b>EMPADÃO 350G:</b>",
-        "frango 12 → 9 (disponível 5)",
+        "frango 12 → 9 (reservado 7 → 4, livre 5)",
       ].join("\n"),
     );
   });
 
-  it("pedido novo: estoque igual, seta no disponivel; passando do estoque mostra o que falta", () => {
+  it("pedido novo: estoque igual, seta no reservado e no livre; passando do estoque mostra o que falta", () => {
     const texto = mensagemAvisoEstoque("novo pedido", [
       { nome: "Empadão de Frango 350g", antes: { estoque: 12, disponivel: 8 }, depois: { estoque: 12, disponivel: 5 } },
       { nome: "Empadão de Palmito 350g", antes: { estoque: 2, disponivel: 2 }, depois: { estoque: 2, disponivel: -3 } },
     ]);
 
-    expect(texto).toContain("frango 12 (disponível 8 → 5)\npalmito 2 (⚠️ faltam 3)");
+    expect(texto).toContain("frango 12 (reservado 4 → 7, livre 8 → 5)\npalmito 2 (reservado 0 → 5, ⚠️ faltam 3)");
+  });
+
+  it("estoque negativo sem pedidos pendentes mostra so o que falta", () => {
+    const texto = mensagemAvisoEstoque("pedido entregue", [
+      { nome: "Empadão de Frango 350g", antes: { estoque: 0, disponivel: 0 }, depois: { estoque: -1, disponivel: -1 } },
+    ]);
+    expect(texto).toContain("frango 0 → -1 (⚠️ faltam 1)");
   });
 
   it("sem mudancas nao gera mensagem", () => {

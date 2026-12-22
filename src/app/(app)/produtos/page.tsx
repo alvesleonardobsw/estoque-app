@@ -4,6 +4,7 @@ import { ProdutoForm } from "./produto-form";
 import Link from "next/link";
 import { EditIcon } from "@/components/action-icons";
 import { CardapioEstoque } from "./cardapio-estoque";
+import { estoqueLivre, somarPorProduto } from "@/lib/estoque";
 import {
   PESOS_FILTRO,
   ehSabor,
@@ -24,22 +25,39 @@ type Produto = {
 
 async function listarProdutos(tenantId: string) {
   if (!hasSupabaseEnv()) {
-    return { produtos: [] as Produto[], erro: "" };
+    return { produtos: [] as Produto[], reservados: new Map<string, number>(), erro: "" };
   }
 
   const supabase = getSupabaseClient();
-  const { data, error } = await supabase
-    .from("produtos")
-    .select("id, nome, sabor, preco, preco_variavel, estoque_atual")
-    .eq("tenant_id", tenantId)
-    .eq("ativo", true)
-    .order("created_at", { ascending: false });
+  const [produtosResp, pendentesResp] = await Promise.all([
+    supabase
+      .from("produtos")
+      .select("id, nome, sabor, preco, preco_variavel, estoque_atual")
+      .eq("tenant_id", tenantId)
+      .eq("ativo", true)
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("pedido_itens")
+      .select("produto_id, quantidade, pedidos!inner(status)")
+      .eq("tenant_id", tenantId)
+      .eq("pedidos.status", "pendente"),
+  ]);
 
-  if (error) {
-    return { produtos: [] as Produto[], erro: mensagemErro(error) };
+  const erro = mensagemErro(produtosResp.error, pendentesResp.error);
+  if (erro) {
+    return { produtos: [] as Produto[], reservados: new Map<string, number>(), erro };
   }
 
-  return { produtos: (data ?? []) as Produto[], erro: "" };
+  return {
+    produtos: (produtosResp.data ?? []) as Produto[],
+    reservados: somarPorProduto(pendentesResp.data ?? []),
+    erro: "",
+  };
+}
+
+// Livre negativo: ha mais pedidos pendentes do que estoque.
+function textoLivre(livre: number) {
+  return livre < 0 ? `Faltam ${-livre}` : String(livre);
 }
 
 function formatarPreco(valor: number) {
@@ -69,7 +87,7 @@ export default async function ProdutosPage({ searchParams }: PageProps) {
   const sucessoAcao = typeof params.sucesso === "string" ? params.sucesso : "";
   const saborFiltro = ehSabor(params.sabor) ? params.sabor : "";
   const pesoFiltro = typeof params.peso === "string" ? normalizarPeso(params.peso) : "";
-  const { produtos, erro } = await listarProdutos(sessao.tenantId);
+  const { produtos, reservados, erro } = await listarProdutos(sessao.tenantId);
   const produtoEdicao = produtos.find((produto) => produto.id === editarId) ?? null;
   const mostrarFormulario = Boolean(produtoEdicao) || novo === "1";
   const produtosFiltrados = filtrarProdutos(produtos, { sabor: saborFiltro, peso: pesoFiltro });
@@ -136,6 +154,9 @@ export default async function ProdutosPage({ searchParams }: PageProps) {
 
       <article className="rounded-xl border border-black/10 bg-surface p-4">
         <h2 className="text-lg font-medium">Produtos cadastrados</h2>
+        <p className="mt-1 text-sm text-foreground/70">
+          Reservado: em pedidos pendentes. Livre: estoque menos reservado (sai na imagem do estoque).
+        </p>
 
         <form method="get" className="mt-3 grid gap-2 rounded-lg border border-black/10 p-3 md:grid-cols-[1fr_1fr_auto_auto]">
           <label className="flex flex-col gap-1 text-sm">
@@ -192,7 +213,9 @@ export default async function ProdutosPage({ searchParams }: PageProps) {
                 <th className="px-2 py-2 font-medium">Nome</th>
                 <th className="px-2 py-2 font-medium">Sabor</th>
                 <th className="px-2 py-2 font-medium">Preco</th>
-                <th className="px-2 py-2 font-medium">Estoque atual</th>
+                <th className="px-2 py-2 font-medium">Estoque</th>
+                <th className="px-2 py-2 font-medium">Reservado</th>
+                <th className="px-2 py-2 font-medium">Livre</th>
                 <th className="px-2 py-2 font-medium">Acoes</th>
               </tr>
             </thead>
@@ -211,6 +234,14 @@ export default async function ProdutosPage({ searchParams }: PageProps) {
                   </td>
                   <td className="px-2 py-2">
                     {produto.preco_variavel ? "Sob encomenda" : produto.estoque_atual}
+                  </td>
+                  <td className="px-2 py-2">
+                    {produto.preco_variavel ? "-" : (reservados.get(produto.id) ?? 0)}
+                  </td>
+                  <td className="px-2 py-2 font-medium">
+                    {produto.preco_variavel
+                      ? "-"
+                      : textoLivre(estoqueLivre(produto.estoque_atual, reservados.get(produto.id) ?? 0))}
                   </td>
                   <td className="px-2 py-2">
                     <div className="flex gap-2">

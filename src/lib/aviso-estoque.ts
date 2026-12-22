@@ -1,10 +1,11 @@
 import { interpretarNome, ordemSabor } from "@/lib/cardapio";
+import { estoqueLivre, somarPorProduto } from "@/lib/estoque";
 
 // Mensagens de estoque do Telegram: o aviso do que mudou depois de uma operacao e o
 // estoque completo do comando /estoque. Os produtos vem agrupados por tipo e tamanho,
 // como no cardapio ("EMPADÃO 500G:" e embaixo um sabor por linha). Empadinhas ficam de fora.
-// "Disponivel" e o estoque atual menos o que ja esta prometido em pedidos pendentes
-// (o estoque so e baixado na entrega), o mesmo calculo do cardapio.
+// "Reservado" e o que esta em pedidos pendentes e "livre" (disponivel) e o estoque menos o
+// reservado: os mesmos nomes e a mesma conta da tela de Produtos e da imagem do estoque.
 // O texto sai em HTML (parse_mode do Telegram): todo nome de produto passa por escaparHtml.
 
 export type ProdutoFoto = { id: string; nome: string; estoque_atual: number };
@@ -28,10 +29,7 @@ function ehEmpadinha(nome: string) {
 }
 
 export function montarFotoEstoque(produtos: ProdutoFoto[], pendentes: ItemPendente[]): FotoEstoque {
-  const reservado = new Map<string, number>();
-  for (const item of pendentes) {
-    reservado.set(item.produto_id, (reservado.get(item.produto_id) ?? 0) + item.quantidade);
-  }
+  const reservado = somarPorProduto(pendentes);
 
   const foto: FotoEstoque = new Map();
   for (const produto of produtos) {
@@ -39,7 +37,7 @@ export function montarFotoEstoque(produtos: ProdutoFoto[], pendentes: ItemPenden
     foto.set(produto.id, {
       nome: produto.nome,
       estoque: produto.estoque_atual,
-      disponivel: produto.estoque_atual - (reservado.get(produto.id) ?? 0),
+      disponivel: estoqueLivre(produto.estoque_atual, reservado.get(produto.id) ?? 0),
     });
   }
   return foto;
@@ -96,16 +94,18 @@ function setaOuValor(antes: number, depois: number) {
 
 type Numeros = { estoque: number; disponivel: number };
 
-// Complemento do numero do estoque: so aparece quando ha pedidos pendentes segurando parte dele.
-// No aviso, a seta do disponivel so aparece se o reservado mudou (pedido novo/editado/excluido);
-// se estoque e disponivel andaram juntos, a seta do estoque ja diz tudo.
+// Complemento do numero do estoque: "(reservado 2, livre 4)". So aparece quando ha (ou havia,
+// no aviso) pedidos pendentes segurando parte dele, ou quando falta produto.
 function complementoDisponivel(depois: Numeros, antes: Numeros = depois) {
-  const { estoque, disponivel } = depois;
-  if (disponivel < 0) return ` (⚠️ faltam ${-disponivel})`;
-  const reservadoMudou = antes.estoque - antes.disponivel !== estoque - disponivel;
-  if (reservadoMudou) return ` (disponível ${setaOuValor(antes.disponivel, disponivel)})`;
-  if (disponivel !== estoque) return ` (${disponivel} ${disponivel === 1 ? "disponível" : "disponíveis"})`;
-  return "";
+  const reservadoAntes = antes.estoque - antes.disponivel;
+  const reservado = depois.estoque - depois.disponivel;
+  const partes: string[] = [];
+  if (reservadoAntes !== 0 || reservado !== 0) {
+    partes.push(`reservado ${setaOuValor(reservadoAntes, reservado)}`);
+    if (depois.disponivel >= 0) partes.push(`livre ${setaOuValor(antes.disponivel, depois.disponivel)}`);
+  }
+  if (depois.disponivel < 0) partes.push(`⚠️ faltam ${-depois.disponivel}`);
+  return partes.length > 0 ? ` (${partes.join(", ")})` : "";
 }
 
 export function mensagemAvisoEstoque(motivo: string, mudancas: MudancaEstoque[]) {

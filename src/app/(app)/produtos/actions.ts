@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth";
 import { getSupabaseClient, hasSupabaseEnv, mensagemErro } from "@/lib/supabase";
 import { montarBlocosCardapio, type BlocoCardapio } from "@/lib/cardapio";
+import { estoqueLivre, somarPorProduto } from "@/lib/estoque";
 import { avisarEstoque, fotoEstoqueParaAviso } from "@/lib/aviso-estoque-servidor";
 
 type ActionState = {
@@ -158,15 +159,12 @@ export async function carregarCardapioDisponivel(): Promise<CardapioResultado> {
     return { ok: false, message: `Erro ao carregar o estoque: ${erro}` };
   }
 
-  const reservados = new Map<string, number>();
-  for (const item of reservadosResp.data ?? []) {
-    reservados.set(item.produto_id, (reservados.get(item.produto_id) ?? 0) + item.quantidade);
-  }
+  const reservados = somarPorProduto(reservadosResp.data ?? []);
 
   const blocos = montarBlocosCardapio(
     (produtosResp.data ?? []).map((produto) => ({
       nome: produto.nome,
-      disponivel: produto.estoque_atual - (reservados.get(produto.id) ?? 0),
+      disponivel: estoqueLivre(produto.estoque_atual, reservados.get(produto.id) ?? 0),
     })),
   );
 

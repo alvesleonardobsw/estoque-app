@@ -324,6 +324,9 @@ export function CardapioEstoque() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="max-h-full w-full max-w-lg space-y-4 overflow-y-auto rounded-xl bg-surface p-4">
             <h2 className="text-lg font-medium">Imagem do estoque</h2>
+            <p className="text-sm text-foreground/70">
+              Mostra so o estoque livre: o que ja esta em pedidos pendentes nao entra.
+            </p>
 
             {carregando ? <p className="text-sm text-foreground/70">Gerando imagem...</p> : null}
 
