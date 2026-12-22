@@ -484,7 +484,7 @@ export function PedidoForm({
       <input type="hidden" name="itens" value={JSON.stringify(itensValidos)} />
 
       <p className="text-sm">
-        Total estimado:{" "}
+        Valor total:{" "}
         <span className="font-semibold text-primary">
           {new Intl.NumberFormat("pt-BR", {
             style: "currency",

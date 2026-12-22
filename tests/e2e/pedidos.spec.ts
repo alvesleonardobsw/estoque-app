@@ -72,7 +72,7 @@ test("regressao: depois de criar um pedido, os itens anteriores nao vao junto no
   await expect(cliente(page)).toHaveValue("");
   await expect(campo(page, "Produto")).toHaveCount(1);
   await expect(campo(page, "Produto").first()).toHaveValue("");
-  await expect(page.getByText("Total estimado:")).toContainText("R$ 0,00");
+  await expect(page.getByText("Valor total:")).toContainText("R$ 0,00");
 
   await cliente(page).selectOption(clienteId);
   await page.getByRole("button", { name: "Criar pedido" }).click();

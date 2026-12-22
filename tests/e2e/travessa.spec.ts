@@ -45,7 +45,7 @@ test("travessa: calcula o valor pelos pesos e nao salva sem eles", async ({ page
 
   await pesoTotal.fill("3,750");
   await expect(page.getByText("Peso liquido: 2,500 kg")).toContainText("187,50");
-  await expect(page.getByText("Total estimado:")).toContainText("187,50");
+  await expect(page.getByText("Valor total:")).toContainText("187,50");
   await page.screenshot({ path: "test-results/travessa-form.png", fullPage: true });
   await criar.click();
   await expect(page.getByText("Pedido salvo com sucesso.")).toBeVisible();
