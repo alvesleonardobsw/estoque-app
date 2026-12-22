@@ -73,11 +73,35 @@ describe("registrar_pedido", () => {
     const registrar = (item: object) =>
       registrarPedido(db, tenant, clienteId, [{ produto_id: id, quantidade: 1, ...item }]);
 
-    await expect(registrar({ preco_unitario: 89.9 })).rejects.toThrow("Informe o peso da travessa e o peso total");
-    await expect(registrar({ peso_total: 3 })).rejects.toThrow("Informe o peso da travessa e o peso total");
+    await expect(registrar({ preco_unitario: 89.9 })).rejects.toThrow("Informe o peso da travessa");
+    await expect(registrar({ peso_total: 3 })).rejects.toThrow("Informe o peso da travessa");
     await expect(registrar({ peso_travessa: 3, peso_total: 3 })).rejects.toThrow("precisa ser maior");
     await expect(registrar({ peso_travessa: 1250, peso_total: 3750 })).rejects.toThrow("em kg");
     await expect(registrar({ peso_travessa: 1, peso_total: 3, quantidade: 2 })).rejects.toThrow("Cada travessa");
+  });
+
+  it("travessa: sem o peso total salva com valor 0; editar com o peso calcula", async () => {
+    const id = await travessa("Depois", 75);
+    const empadao = await produto("Empadão de Depois 350g", 0, 20);
+    const outroItem = { produto_id: empadao, quantidade: 1 };
+
+    const pedidoId = await registrarPedido(db, tenant, clienteId, [
+      { produto_id: id, quantidade: 1, peso_travessa: 1.25 },
+      outroItem,
+    ]);
+    const pedido = await lerPedido(db, pedidoId);
+    expect(Number(pedido?.total)).toBe(20);
+    expect(pedido?.pedido_itens).toContainEqual(
+      expect.objectContaining({ produto_id: id, peso_travessa: 1.25, peso_total: null, preco_kg: 75, subtotal: 0 }),
+    );
+
+    await rpc(db, "atualizar_pedido", {
+      p_tenant_id: tenant,
+      p_pedido_id: pedidoId,
+      p_cliente_id: clienteId,
+      p_itens: [{ produto_id: id, quantidade: 1, peso_travessa: 1.25, peso_total: 3.75 }, outroItem],
+    });
+    expect(Number((await lerPedido(db, pedidoId))?.total)).toBe(207.5);
   });
 
   it("travessa: recusa quando nao ha produto de 1kg do sabor", async () => {

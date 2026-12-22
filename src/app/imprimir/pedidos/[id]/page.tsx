@@ -4,7 +4,7 @@ import { PrintControls } from "./print-controls";
 import { rotuloFormaPagamento } from "@/lib/forma-pagamento";
 import { formatarNumeroPedido } from "@/lib/numero-pedido";
 import { formatarData, formatarDataCurta } from "@/lib/datas";
-import { formatarPeso } from "@/lib/travessa";
+import { faltaPesar, formatarPeso } from "@/lib/travessa";
 
 type PedidoDetalhe = {
   id: string;
@@ -82,6 +82,7 @@ export default async function ImprimirPedidoPage({ params }: PageProps) {
   }
 
   const pedido = data as PedidoDetalhe;
+  const pesagemPendente = pedido.pedido_itens.some(faltaPesar);
   const nomeCliente = extrairNomeRelacao(pedido.clientes, "Nao informado");
   const codigoPedido = formatarNumeroPedido(pedido.numero);
   const nomeArquivo = `comanda-${nomeCliente
@@ -140,8 +141,13 @@ export default async function ImprimirPedidoPage({ params }: PageProps) {
                     {formatarPeso(item.peso_total - item.peso_travessa)} x {formatarMoeda(item.preco_kg)}/kg
                   </span>
                 ) : null}
+                {faltaPesar(item) && item.peso_travessa && item.preco_kg ? (
+                  <span className="block text-xs">
+                    Travessa: {formatarPeso(item.peso_travessa)} | {formatarMoeda(item.preco_kg)}/kg
+                  </span>
+                ) : null}
               </span>
-              <span>{formatarMoeda(item.subtotal)}</span>
+              <span className="shrink-0">{faltaPesar(item) ? "A pesar" : formatarMoeda(item.subtotal)}</span>
             </li>
           ))}
         </ul>
@@ -149,7 +155,7 @@ export default async function ImprimirPedidoPage({ params }: PageProps) {
         <hr className="my-3 border-dashed border-black/30" />
 
         <p className="flex items-center justify-between text-base font-bold">
-          <span>Total</span>
+          <span>{pesagemPendente ? "Total sem a travessa" : "Total"}</span>
           <span>{formatarMoeda(pedido.total)}</span>
         </p>
         <p className="mt-1">

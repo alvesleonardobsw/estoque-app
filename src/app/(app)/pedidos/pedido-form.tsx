@@ -6,7 +6,7 @@ import Link from "next/link";
 import { salvarPedido } from "./actions";
 import { TrashIcon } from "@/components/action-icons";
 import { faltasNoPedido, type Disponibilidade, type FaltaNoPedido } from "@/lib/estoque";
-import { calcularTravessa, formatarPeso, lerPeso, nomeProdutoKg, precoKgTravessa } from "@/lib/travessa";
+import { calcularTravessa, formatarPeso, lerPeso, nomeProdutoKg, pesoInvalido, precoKgTravessa } from "@/lib/travessa";
 
 type ClienteOption = {
   id: string;
@@ -130,9 +130,7 @@ function CamposTravessa({
   const valorAntigo = mantemValorAntigo(item);
   const pesoTravessa = lerPeso(item.peso_travessa);
   const pesoTotal = lerPeso(item.peso_total);
-  const pesoInvalido =
-    (item.peso_travessa.trim() !== "" && pesoTravessa === null) ||
-    (item.peso_total.trim() !== "" && pesoTotal === null);
+  const algumInvalido = pesoInvalido(item.peso_travessa) || pesoInvalido(item.peso_total);
   const totalPequeno = pesoTravessa !== null && pesoTotal !== null && pesoTotal <= pesoTravessa;
 
   const campos = [
@@ -149,7 +147,7 @@ function CamposTravessa({
             <input
               type="text"
               inputMode="decimal"
-              required={!valorAntigo}
+              required={chave === "peso_travessa" && !valorAntigo}
               value={item[chave]}
               onChange={(event) => onChange({ [chave]: event.target.value, quantidade: 1 })}
               className="w-full rounded-lg border border-black/15 bg-white px-3 py-2 outline-none ring-primary/40 focus:ring"
@@ -170,7 +168,7 @@ function CamposTravessa({
         </p>
       )}
 
-      {pesoInvalido ? (
+      {algumInvalido ? (
         <p className="rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900">
           Informe os pesos em kg, com ate 3 casas (ex.: 3,750).
         </p>
@@ -181,6 +179,10 @@ function CamposTravessa({
       ) : valorAntigo ? (
         <p className="text-xs text-foreground/70">
           Pedido antigo, sem pesos: sem preencher, continua valendo {formatarMoeda(item.valor_antigo ?? 0)}.
+        </p>
+      ) : pesoTotal === null ? (
+        <p className="text-xs text-foreground/70">
+          Ainda nao pesou? Salve sem o peso total e edite o pedido depois. Ate la, a travessa fica sem valor.
         </p>
       ) : null}
     </div>
@@ -212,7 +214,7 @@ export function PedidoForm({
             quantidade: item.quantidade,
             peso_travessa: pesoParaCampo(item.peso_travessa),
             peso_total: pesoParaCampo(item.peso_total),
-            valor_antigo: produto?.preco_variavel && item.peso_total === null ? item.preco_unitario : null,
+            valor_antigo: produto?.preco_variavel && item.peso_travessa === null ? item.preco_unitario : null,
             sabor: produto ? obterSaborProduto(produto) : "",
           };
         })

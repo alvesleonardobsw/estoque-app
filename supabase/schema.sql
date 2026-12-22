@@ -114,6 +114,7 @@ create table if not exists public.pedido_itens (
 );
 
 -- Travessa cobrada pelo peso, em kg (nulo nos demais itens e nas travessas antigas, com valor digitado).
+-- So peso_total nulo = falta pesar: o item fica com valor 0 ate o pedido ser editado.
 alter table public.pedido_itens
   add column if not exists peso_travessa numeric(8, 3),
   add column if not exists peso_total numeric(8, 3),
@@ -127,8 +128,9 @@ alter table public.pedido_itens
   check (
     (peso_travessa is null and peso_total is null and preco_kg is null)
     or (
-      peso_travessa is not null and peso_total is not null and preco_kg is not null
-      and peso_travessa > 0 and peso_total > peso_travessa and preco_kg > 0
+      peso_travessa is not null and preco_kg is not null
+      and peso_travessa > 0 and preco_kg > 0
+      and (peso_total is null or peso_total > peso_travessa)
     )
   );
 
@@ -227,6 +229,7 @@ drop function if exists public.registrar_pedido(uuid, jsonb);
 
 -- Travessa: valor = (peso total - peso da travessa) x preco do produto de 1kg do mesmo sabor,
 -- achado pelo nome ("Empadão de Carne na Travessa" -> "Empadão de Carne 1kg").
+-- Sem o peso total (ainda nao pesou), o valor e 0 e o pedido e editado depois.
 -- A mesma conta aparece no formulario (src/lib/travessa.ts); a que vale e esta.
 create or replace function public.calcular_travessa(
   p_tenant_id text,
@@ -248,15 +251,15 @@ begin
   peso_travessa := round(nullif(p_item ->> 'peso_travessa', '')::numeric, 3);
   peso_total := round(nullif(p_item ->> 'peso_total', '')::numeric, 3);
 
-  if peso_travessa is null or peso_total is null or peso_travessa <= 0 or peso_total <= 0 then
-    raise exception 'Informe o peso da travessa e o peso total de "%".', p_nome;
+  if peso_travessa is null or peso_travessa <= 0 then
+    raise exception 'Informe o peso da travessa de "%".', p_nome;
   end if;
 
   if peso_total <= peso_travessa then
     raise exception 'O peso total de "%" precisa ser maior que o peso da travessa.', p_nome;
   end if;
 
-  if peso_total > 50 then
+  if greatest(peso_travessa, peso_total) > 50 then
     raise exception 'Informe os pesos de "%" em kg (ex.: 3,750).', p_nome;
   end if;
 
@@ -277,6 +280,11 @@ begin
 
   if preco_kg is null then
     raise exception 'Cadastre o produto "%" com preco para calcular a travessa.', v_nome_kg;
+  end if;
+
+  if peso_total is null then
+    valor := 0;
+    return;
   end if;
 
   valor := round((peso_total - peso_travessa) * preco_kg, 2);
@@ -510,7 +518,7 @@ begin
   where pi.pedido_id = p_pedido_id
     and pi.tenant_id = p_tenant_id
     and pr.preco_variavel
-    and pi.peso_total is null;
+    and pi.peso_travessa is null;
 
   delete from public.pedido_itens
   where pedido_id = p_pedido_id

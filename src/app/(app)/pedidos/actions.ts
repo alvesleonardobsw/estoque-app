@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth";
 import { getSupabaseClient, hasSupabaseEnv, mensagemErro } from "@/lib/supabase";
 import { ehFormaPagamento } from "@/lib/forma-pagamento";
-import { lerPeso } from "@/lib/travessa";
+import { lerPeso, pesoInvalido } from "@/lib/travessa";
 import { avisarEstoque, fotoEstoqueParaAviso } from "@/lib/aviso-estoque-servidor";
 
 type ActionState = {
@@ -46,6 +46,12 @@ export async function salvarPedido(_: ActionState, formData: FormData): Promise<
     const parsed = JSON.parse(itensBrutos);
     if (!Array.isArray(parsed)) {
       return { ok: false, message: "Itens invalidos no pedido." };
+    }
+
+    // Sem isto, um peso total digitado errado viraria "ainda nao pesou" e salvaria com valor 0.
+    const pesos = parsed.flatMap((item) => [item?.peso_travessa, item?.peso_total]);
+    if (pesos.some((peso) => pesoInvalido(String(peso ?? "")))) {
+      return { ok: false, message: "Informe os pesos em kg, com ate 3 casas (ex.: 3,750)." };
     }
 
     itens = parsed

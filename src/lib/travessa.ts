@@ -12,6 +12,16 @@ export function lerPeso(texto: string) {
   return peso > 0 ? peso : null;
 }
 
+// Campo de peso preenchido com algo que nao e um peso ("abc", "0"); vazio nao conta.
+export function pesoInvalido(texto: string) {
+  return texto.trim() !== "" && lerPeso(texto) === null;
+}
+
+// Item de travessa salvo so com o peso da travessa: o valor fica 0 ate o pedido ser editado.
+export function faltaPesar(item: { peso_travessa: number | null; peso_total: number | null }) {
+  return item.peso_travessa !== null && item.peso_total === null;
+}
+
 export function formatarPeso(kg: number) {
   return `${kg.toLocaleString("pt-BR", { minimumFractionDigits: 3, maximumFractionDigits: 3 })} kg`;
 }

@@ -3,7 +3,7 @@ import { requireSession } from "@/lib/auth";
 import { PedidoForm } from "./pedido-form";
 import { atualizarStatusPedido, excluirPedido } from "./actions";
 import Link from "next/link";
-import { formatarPeso } from "@/lib/travessa";
+import { faltaPesar, formatarPeso } from "@/lib/travessa";
 import { ConfirmDeletePedidoButton } from "./confirm-delete-button";
 import { FormaPagamentoButton } from "./forma-pagamento-button";
 import { CheckCircleIcon, EditIcon, PrintIcon, UndoIcon } from "@/components/action-icons";
@@ -355,7 +355,7 @@ export default async function PedidosPage({ searchParams }: PageProps) {
                   {pedido.pedido_itens.map((item) => (
                     <li key={item.id}>
                       {extrairNomeRelacao(item.produtos, "Produto")} - {item.quantidade} un. (
-                      {formatarMoeda(item.subtotal)})
+                      {faltaPesar(item) ? "a pesar" : formatarMoeda(item.subtotal)})
                       {item.peso_travessa && item.peso_total && item.preco_kg ? (
                         <span className="block text-xs text-foreground/70">
                           Peso liquido: {formatarPeso(item.peso_total - item.peso_travessa)} x{" "}
@@ -365,6 +365,11 @@ export default async function PedidosPage({ searchParams }: PageProps) {
                     </li>
                   ))}
                 </ul>
+                {pedido.pedido_itens.some(faltaPesar) ? (
+                  <p className="mt-2 rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900">
+                    Falta o peso total da travessa. Edite o pedido para calcular o valor.
+                  </p>
+                ) : null}
                 {pedido.status === "pendente" && faltasPorPedido.has(pedido.id) ? (
                   <p className="mt-2 rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900">
                     Sem estoque para entregar:{" "}
