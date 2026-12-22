@@ -108,10 +108,10 @@ export function ProdutoForm({
           className="mt-1"
         />
         <span>
-          Preco definido no pedido
+          Vendido na travessa, por peso
           <span className="block text-xs text-foreground/70">
-            Para produtos como o empadao na travessa: o valor e informado em cada pedido e o
-            produto nao controla estoque.
+            O valor sai dos pesos informados no pedido x o preco do produto de 1kg do mesmo sabor. Use o
+            nome no formato &quot;Empadão de Frango na Travessa&quot;. Nao controla estoque.
           </span>
         </span>
       </label>

@@ -26,6 +26,7 @@ const FUNCOES: [string, Record<string, unknown>][] = [
   ["registrar_pedido", { p_tenant_id: tenant, p_cliente_id: ID, p_itens: [] }],
   ["atualizar_pedido", { p_tenant_id: tenant, p_pedido_id: ID, p_cliente_id: ID, p_itens: [] }],
   ["excluir_pedido", { p_tenant_id: tenant, p_pedido_id: ID }],
+  ["calcular_travessa", { p_tenant_id: tenant, p_nome: "x", p_item: {} }],
   ["atualizar_status_pedido", { p_tenant_id: tenant, p_pedido_id: ID, p_status: "entregue" }],
   ["atualizar_data_entrega_prevista_pedido", { p_tenant_id: tenant, p_pedido_id: ID, p_data_entrega_prevista: null }],
   ["atualizar_forma_pagamento_pedido", { p_tenant_id: tenant, p_pedido_id: ID, p_forma_pagamento: "pix" }],

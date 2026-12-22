@@ -11,6 +11,7 @@ import {
   novoTenant,
   registrarPedido,
   rpc,
+  type ItemPedido,
 } from "./helpers";
 
 const db = bancoServico();
@@ -31,8 +32,10 @@ function produto(nome: string, estoque = 10, preco = 10) {
   return criarProduto(db, tenant, { nome, preco, estoque });
 }
 
-function travessa(nome = "Travessa de Frango") {
-  return criarProduto(db, tenant, { nome, preco: 0, precoVariavel: true });
+// Cada sabor de travessa precisa do produto de 1kg correspondente, de onde vem o preco do quilo.
+async function travessa(sabor: string, precoKg = 65) {
+  await produto(`Empadão de ${sabor} 1kg`, 0, precoKg);
+  return criarProduto(db, tenant, { nome: `Empadão de ${sabor} na Travessa`, preco: 0, precoVariavel: true });
 }
 
 describe("registrar_pedido", () => {
@@ -50,22 +53,39 @@ describe("registrar_pedido", () => {
     ]);
   });
 
-  it("produto de preco variavel usa o valor informado no pedido", async () => {
-    const produtoTravessa = await travessa();
+  it("travessa: peso liquido x preco do 1kg do mesmo sabor, e guarda os pesos", async () => {
+    await travessa("Outro Sabor", 95);
+    const produtoTravessa = await travessa("Peso", 75);
 
     const pedidoId = await registrarPedido(db, tenant, clienteId, [
-      { produto_id: produtoTravessa, quantidade: 1, preco_unitario: 89.9 },
+      { produto_id: produtoTravessa, quantidade: 1, peso_travessa: 1.1, peso_total: 3.333, preco_unitario: 1 },
     ]);
 
-    expect(Number((await lerPedido(db, pedidoId))?.total)).toBe(89.9);
+    const pedido = await lerPedido(db, pedidoId);
+    expect(Number(pedido?.total)).toBe(167.48);
+    expect(pedido?.pedido_itens).toEqual([
+      expect.objectContaining({ peso_travessa: 1.1, peso_total: 3.333, preco_kg: 75, subtotal: 167.48 }),
+    ]);
   });
 
-  it("recusa produto de preco variavel sem valor", async () => {
-    const produtoTravessa = await travessa();
+  it("travessa: recusa pesos faltando ou invalidos", async () => {
+    const id = await travessa("Recusa");
+    const registrar = (item: object) =>
+      registrarPedido(db, tenant, clienteId, [{ produto_id: id, quantidade: 1, ...item }]);
+
+    await expect(registrar({ preco_unitario: 89.9 })).rejects.toThrow("Informe o peso da travessa e o peso total");
+    await expect(registrar({ peso_total: 3 })).rejects.toThrow("Informe o peso da travessa e o peso total");
+    await expect(registrar({ peso_travessa: 3, peso_total: 3 })).rejects.toThrow("precisa ser maior");
+    await expect(registrar({ peso_travessa: 1250, peso_total: 3750 })).rejects.toThrow("em kg");
+    await expect(registrar({ peso_travessa: 1, peso_total: 3, quantidade: 2 })).rejects.toThrow("Cada travessa");
+  });
+
+  it("travessa: recusa quando nao ha produto de 1kg do sabor", async () => {
+    const id = await criarProduto(db, tenant, { nome: "Empadão de Nada na Travessa", preco: 0, precoVariavel: true });
 
     await expect(
-      registrarPedido(db, tenant, clienteId, [{ produto_id: produtoTravessa, quantidade: 1 }]),
-    ).rejects.toThrow("Informe o valor dos itens com preco definido no pedido.");
+      registrarPedido(db, tenant, clienteId, [{ produto_id: id, quantidade: 1, peso_travessa: 1, peso_total: 3 }]),
+    ).rejects.toThrow('Cadastre o produto "Empadão de Nada 1kg"');
   });
 
   it("pedido pendente nao mexe no estoque", async () => {
@@ -116,10 +136,10 @@ describe("registrar_pedido", () => {
 describe("atualizar_status_pedido", () => {
   it("entregar baixa o estoque e registra a saida; produto de preco variavel nao entra", async () => {
     const empadao = await produto("Empadão de Calabresa 350g", 10);
-    const produtoTravessa = await travessa();
+    const produtoTravessa = await travessa("Entrega");
     const pedidoId = await registrarPedido(db, tenant, clienteId, [
       { produto_id: empadao, quantidade: 3 },
-      { produto_id: produtoTravessa, quantidade: 1, preco_unitario: 50 },
+      { produto_id: produtoTravessa, quantidade: 1, peso_travessa: 1, peso_total: 2 },
     ]);
 
     await atualizarStatus(db, tenant, pedidoId, "entregue");
@@ -184,7 +204,7 @@ describe("atualizar_status_pedido", () => {
 });
 
 describe("atualizar_pedido", () => {
-  function atualizarPedido(pedidoId: string, itens: { produto_id: string; quantidade: number }[]) {
+  function atualizarPedido(pedidoId: string, itens: ItemPedido[]) {
     return rpc(db, "atualizar_pedido", {
       p_tenant_id: tenant,
       p_pedido_id: pedidoId,
@@ -201,6 +221,31 @@ describe("atualizar_pedido", () => {
 
     expect(Number((await lerPedido(db, pedidoId))?.total)).toBe(60);
     expect(await lerEstoque(db, empadao)).toBe(10);
+  });
+
+  it("travessa: novos pesos recalculam o valor", async () => {
+    const id = await travessa("Editar");
+    const pedidoId = await registrarPedido(db, tenant, clienteId, [
+      { produto_id: id, quantidade: 1, peso_travessa: 1, peso_total: 2 },
+    ]);
+
+    await atualizarPedido(pedidoId, [{ produto_id: id, quantidade: 1, peso_travessa: 1, peso_total: 3 }]);
+    expect(Number((await lerPedido(db, pedidoId))?.total)).toBe(130);
+
+    await expect(atualizarPedido(pedidoId, [{ produto_id: id, quantidade: 1 }])).rejects.toThrow("Informe o peso");
+  });
+
+  it("travessa de pedido antigo, sem pesos, mantem o valor ao editar", async () => {
+    const id = await travessa("Antiga");
+    const outro = await produto("Empadão de Antiga 350g", 0, 20);
+    const pedidoId = await registrarPedido(db, tenant, clienteId, [{ produto_id: outro, quantidade: 1 }]);
+    const { error } = await db.from("pedido_itens").insert({
+      tenant_id: tenant, pedido_id: pedidoId, produto_id: id, quantidade: 1, preco_unitario: 225.94, subtotal: 225.94,
+    });
+    expect(error).toBeNull();
+
+    await atualizarPedido(pedidoId, [{ produto_id: id, quantidade: 1 }]);
+    expect(Number((await lerPedido(db, pedidoId))?.total)).toBe(225.94);
   });
 
   it("pedido entregue: ajusta o estoque pela nova quantidade", async () => {

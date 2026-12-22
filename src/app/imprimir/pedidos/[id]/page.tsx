@@ -4,6 +4,7 @@ import { PrintControls } from "./print-controls";
 import { rotuloFormaPagamento } from "@/lib/forma-pagamento";
 import { formatarNumeroPedido } from "@/lib/numero-pedido";
 import { formatarData, formatarDataCurta } from "@/lib/datas";
+import { formatarPeso } from "@/lib/travessa";
 
 type PedidoDetalhe = {
   id: string;
@@ -18,6 +19,9 @@ type PedidoDetalhe = {
     id: string;
     quantidade: number;
     subtotal: number;
+    peso_travessa: number | null;
+    peso_total: number | null;
+    preco_kg: number | null;
     produtos: { nome: string } | { nome: string }[] | null;
   }[];
 };
@@ -67,7 +71,7 @@ export default async function ImprimirPedidoPage({ params }: PageProps) {
   const { data, error } = await supabase
     .from("pedidos")
     .select(
-      "id, numero, created_at, data_entrega_prevista, data_entrega, forma_pagamento, total, clientes(nome, endereco), pedido_itens(id, quantidade, subtotal, produtos(nome))",
+      "id, numero, created_at, data_entrega_prevista, data_entrega, forma_pagamento, total, clientes(nome, endereco), pedido_itens(id, quantidade, subtotal, peso_travessa, peso_total, preco_kg, produtos(nome))",
     )
     .eq("tenant_id", sessao.tenantId)
     .eq("id", id)
@@ -131,6 +135,11 @@ export default async function ImprimirPedidoPage({ params }: PageProps) {
             <li key={item.id} className="flex items-start justify-between gap-2">
               <span>
                 {extrairNomeRelacao(item.produtos, "Produto")} x{item.quantidade}
+                {item.peso_travessa && item.peso_total && item.preco_kg ? (
+                  <span className="block text-xs">
+                    {formatarPeso(item.peso_total - item.peso_travessa)} x {formatarMoeda(item.preco_kg)}/kg
+                  </span>
+                ) : null}
               </span>
               <span>{formatarMoeda(item.subtotal)}</span>
             </li>

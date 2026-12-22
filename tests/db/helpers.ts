@@ -100,7 +100,7 @@ export async function lerEstoque(db: SupabaseClient, produtoId: string) {
 export async function lerPedido(db: SupabaseClient, pedidoId: string) {
   const { data, error } = await db
     .from("pedidos")
-    .select("id, numero, status, total, data_entrega, pedido_itens(produto_id, quantidade, preco_unitario, subtotal)")
+    .select("id, numero, status, total, data_entrega, pedido_itens(produto_id, quantidade, preco_unitario, subtotal, peso_travessa, peso_total, preco_kg)")
     .eq("id", pedidoId)
     .maybeSingle();
   if (error) throw new Error(error.message);
@@ -117,7 +117,7 @@ export async function lerMovimentos(db: SupabaseClient, pedidoId: string) {
   return data;
 }
 
-export type ItemPedido = { produto_id: string; quantidade: number; preco_unitario?: number };
+export type ItemPedido = { produto_id: string; quantidade: number; preco_unitario?: number; peso_travessa?: number; peso_total?: number };
 
 export function registrarPedido(db: SupabaseClient, tenant: string, clienteId: string, itens: ItemPedido[]) {
   return rpc<string>(db, "registrar_pedido", {

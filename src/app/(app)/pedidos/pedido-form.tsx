@@ -6,6 +6,7 @@ import Link from "next/link";
 import { salvarPedido } from "./actions";
 import { TrashIcon } from "@/components/action-icons";
 import { faltasNoPedido, type Disponibilidade, type FaltaNoPedido } from "@/lib/estoque";
+import { calcularTravessa, formatarPeso, lerPeso, nomeProdutoKg, precoKgTravessa } from "@/lib/travessa";
 
 type ClienteOption = {
   id: string;
@@ -27,14 +28,19 @@ type ItemForm = {
   sabor: Sabor | "";
   produto_id: string;
   quantidade: number;
-  // Valor digitado para produtos com preco definido no pedido (ex.: travessa).
-  preco_unitario: string;
+  // Travessa (preco_variavel): pesos digitados em kg, ex.: "3,750".
+  peso_travessa: string;
+  peso_total: string;
+  // Travessa de antes do calculo por peso: mantem este valor se os pesos ficarem vazios.
+  valor_antigo: number | null;
 };
 
 type PedidoEdicaoItem = {
   produto_id: string;
   quantidade: number;
   preco_unitario: number;
+  peso_travessa: number | null;
+  peso_total: number | null;
 };
 
 type PedidoEdicao = {
@@ -42,6 +48,15 @@ type PedidoEdicao = {
   cliente_id: string;
   data_entrega_prevista: string | null;
   itens: PedidoEdicaoItem[];
+};
+
+const ITEM_VAZIO: ItemForm = {
+  sabor: "",
+  produto_id: "",
+  quantidade: 1,
+  peso_travessa: "",
+  peso_total: "",
+  valor_antigo: null,
 };
 
 const initialState = {
@@ -66,9 +81,24 @@ function inferirSaborDoNome(nomeProduto: string): Sabor | "" {
   return "";
 }
 
-function lerValor(texto: string) {
-  const valor = Number(texto.replace(",", "."));
-  return Number.isFinite(valor) && valor > 0 ? valor : null;
+function pesoParaCampo(peso: number | null) {
+  return peso === null ? "" : peso.toFixed(3).replace(".", ",");
+}
+
+function formatarMoeda(valor: number) {
+  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(valor);
+}
+
+function contaTravessa(item: ItemForm, precoKg: number | null) {
+  const pesoTravessa = lerPeso(item.peso_travessa);
+  const pesoTotal = lerPeso(item.peso_total);
+  if (pesoTravessa === null || pesoTotal === null || precoKg === null) return null;
+  return calcularTravessa(pesoTravessa, pesoTotal, precoKg);
+}
+
+// Travessa antiga sem pesos novos: o pedido pode ser salvo com o valor que ja tinha.
+function mantemValorAntigo(item: ItemForm) {
+  return item.valor_antigo !== null && !item.peso_travessa.trim() && !item.peso_total.trim();
 }
 
 function descreverFalta(falta: FaltaNoPedido) {
@@ -83,6 +113,78 @@ function obterSaborProduto(produto: ProdutoOption): Sabor {
   if (produto.sabor !== "frango") return produto.sabor;
   if (inferido && inferido !== "frango") return inferido;
   return produto.sabor;
+}
+
+function CamposTravessa({
+  item,
+  nomeProduto,
+  precoKg,
+  onChange,
+}: {
+  item: ItemForm;
+  nomeProduto: string;
+  precoKg: number | null;
+  onChange: (pesos: Partial<Pick<ItemForm, "peso_travessa" | "peso_total" | "quantidade">>) => void;
+}) {
+  const conta = contaTravessa(item, precoKg);
+  const valorAntigo = mantemValorAntigo(item);
+  const pesoTravessa = lerPeso(item.peso_travessa);
+  const pesoTotal = lerPeso(item.peso_total);
+  const pesoInvalido =
+    (item.peso_travessa.trim() !== "" && pesoTravessa === null) ||
+    (item.peso_total.trim() !== "" && pesoTotal === null);
+  const totalPequeno = pesoTravessa !== null && pesoTotal !== null && pesoTotal <= pesoTravessa;
+
+  const campos = [
+    { rotulo: "Peso da travessa (kg)", chave: "peso_travessa", exemplo: "Ex.: 1,250" },
+    { rotulo: "Peso total (kg)", chave: "peso_total", exemplo: "Ex.: 3,750" },
+  ] as const;
+
+  return (
+    <div className="space-y-2 md:col-span-4">
+      <div className="grid max-w-md grid-cols-2 gap-2">
+        {campos.map(({ rotulo, chave, exemplo }) => (
+          <label key={chave} className="flex flex-col gap-1 text-sm">
+            {rotulo}
+            <input
+              type="text"
+              inputMode="decimal"
+              required={!valorAntigo}
+              value={item[chave]}
+              onChange={(event) => onChange({ [chave]: event.target.value, quantidade: 1 })}
+              className="w-full rounded-lg border border-black/15 bg-white px-3 py-2 outline-none ring-primary/40 focus:ring"
+              placeholder={exemplo}
+            />
+          </label>
+        ))}
+      </div>
+
+      {precoKg === null ? (
+        <p className="rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900">
+          Cadastre o produto &quot;{nomeProdutoKg(nomeProduto)}&quot; com preco para calcular a travessa.
+        </p>
+      ) : (
+        <p className="text-xs text-foreground/70">
+          Peso liquido: {conta ? formatarPeso(conta.pesoLiquido) : "-"} x {formatarMoeda(precoKg)}/kg ={" "}
+          <span className="font-semibold text-primary">{conta ? formatarMoeda(conta.valor) : "-"}</span>
+        </p>
+      )}
+
+      {pesoInvalido ? (
+        <p className="rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900">
+          Informe os pesos em kg, com ate 3 casas (ex.: 3,750).
+        </p>
+      ) : totalPequeno ? (
+        <p className="rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900">
+          O peso total precisa ser maior que o peso da travessa.
+        </p>
+      ) : valorAntigo ? (
+        <p className="text-xs text-foreground/70">
+          Pedido antigo, sem pesos: sem preencher, continua valendo {formatarMoeda(item.valor_antigo ?? 0)}.
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 export function PedidoForm({
@@ -108,11 +210,13 @@ export function PedidoForm({
           return {
             produto_id: item.produto_id,
             quantidade: item.quantidade,
-            preco_unitario: produto?.preco_variavel ? String(item.preco_unitario) : "",
+            peso_travessa: pesoParaCampo(item.peso_travessa),
+            peso_total: pesoParaCampo(item.peso_total),
+            valor_antigo: produto?.preco_variavel && item.peso_total === null ? item.preco_unitario : null,
             sabor: produto ? obterSaborProduto(produto) : "",
           };
         })
-      : [{ sabor: "", produto_id: "", quantidade: 1, preco_unitario: "" }];
+      : [ITEM_VAZIO];
   const [itens, setItens] = useState<ItemForm[]>(
     itensIniciais,
   );
@@ -124,7 +228,7 @@ export function PedidoForm({
   if (state !== estadoAnterior) {
     setEstadoAnterior(state);
     if (state.ok && !emEdicao) {
-      setItens([{ sabor: "", produto_id: "", quantidade: 1, preco_unitario: "" }]);
+      setItens([ITEM_VAZIO]);
       setClienteId("");
     }
   }
@@ -136,13 +240,15 @@ export function PedidoForm({
   const itensValidos = useMemo(() => {
     return itens
       .filter((item) => item.produto_id && item.quantidade > 0)
-      .map((item) => ({
-        produto_id: item.produto_id,
-        quantidade: item.quantidade,
-        preco_unitario: produtosPorId.get(item.produto_id)?.preco_variavel
-          ? lerValor(item.preco_unitario)
-          : null,
-      }));
+      .map((item) => {
+        const travessa = Boolean(produtosPorId.get(item.produto_id)?.preco_variavel);
+        return {
+          produto_id: item.produto_id,
+          quantidade: item.quantidade,
+          peso_travessa: travessa ? item.peso_travessa : "",
+          peso_total: travessa ? item.peso_total : "",
+        };
+      });
   }, [itens, produtosPorId]);
 
   const faltas = useMemo(
@@ -151,20 +257,23 @@ export function PedidoForm({
   );
 
   const totalEstimado = useMemo(() => {
-    return itensValidos.reduce((acc, item) => {
+    return itens.reduce((acc, item) => {
       const produto = produtosPorId.get(item.produto_id);
       if (!produto) return acc;
-      const preco = produto.preco_variavel ? (item.preco_unitario ?? 0) : produto.preco;
+      if (!produto.preco_variavel) return acc + produto.preco * item.quantidade;
+      const preco = mantemValorAntigo(item)
+        ? (item.valor_antigo ?? 0)
+        : (contaTravessa(item, precoKgTravessa(produto.nome, produtos))?.valor ?? 0);
       return acc + preco * item.quantidade;
     }, 0);
-  }, [itensValidos, produtosPorId]);
+  }, [itens, produtos, produtosPorId]);
 
   function atualizarItem(index: number, novoItem: ItemForm) {
     setItens((atual) => atual.map((item, i) => (i === index ? novoItem : item)));
   }
 
   function adicionarItem() {
-    setItens((atual) => [...atual, { sabor: "", produto_id: "", quantidade: 1, preco_unitario: "" }]);
+    setItens((atual) => [...atual, ITEM_VAZIO]);
   }
 
   function removerItem(index: number) {
@@ -227,6 +336,7 @@ export function PedidoForm({
                       ...item,
                       sabor: event.target.value as ItemForm["sabor"],
                       produto_id: "",
+                      valor_antigo: null,
                     })
                   }
                   className="rounded-lg border border-black/15 bg-white px-3 py-2 outline-none ring-primary/40 focus:ring"
@@ -250,6 +360,9 @@ export function PedidoForm({
                       ...item,
                       produto_id: event.target.value,
                       sabor: produtoSelecionado ? obterSaborProduto(produtoSelecionado) : item.sabor,
+                      // Cada travessa tem o proprio peso: um item por travessa.
+                      quantidade: produtoSelecionado?.preco_variavel ? 1 : item.quantidade,
+                      valor_antigo: null,
                     });
                   }}
                   className="rounded-lg border border-black/15 bg-white px-3 py-2 outline-none ring-primary/40 focus:ring"
@@ -266,6 +379,11 @@ export function PedidoForm({
                 </select>
               </label>
 
+              {produto?.preco_variavel ? (
+                <p className="self-end py-2 text-sm text-foreground/70">
+                  {item.quantidade} travessa{item.quantidade > 1 ? "s" : ""}
+                </p>
+              ) : (
               <label className="flex flex-col gap-1 text-sm">
                 Quantidade
                 <div className="flex items-center gap-2">
@@ -312,6 +430,7 @@ export function PedidoForm({
                   </button>
                 </div>
               </label>
+              )}
 
               <div className="flex items-end">
                 <button
@@ -328,21 +447,12 @@ export function PedidoForm({
               </div>
 
               {produto?.preco_variavel ? (
-                <label className="flex max-w-xs flex-col gap-1 text-sm md:col-span-4">
-                  Valor unitario (R$)
-                  <input
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    required
-                    value={item.preco_unitario}
-                    onChange={(event) =>
-                      atualizarItem(index, { ...item, preco_unitario: event.target.value })
-                    }
-                    className="rounded-lg border border-black/15 bg-white px-3 py-2 outline-none ring-primary/40 focus:ring"
-                    placeholder="Peso liquido x preco/kg"
-                  />
-                </label>
+                <CamposTravessa
+                  item={item}
+                  nomeProduto={produto.nome}
+                  precoKg={precoKgTravessa(produto.nome, produtos)}
+                  onChange={(pesos) => atualizarItem(index, { ...item, ...pesos })}
+                />
               ) : produto ? (
                 <p className="text-xs text-foreground/70 md:col-span-4">
                   Preco unitario:{" "}

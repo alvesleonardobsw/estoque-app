@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/auth";
 import { PedidoForm } from "./pedido-form";
 import { atualizarStatusPedido, excluirPedido } from "./actions";
 import Link from "next/link";
+import { formatarPeso } from "@/lib/travessa";
 import { ConfirmDeletePedidoButton } from "./confirm-delete-button";
 import { FormaPagamentoButton } from "./forma-pagamento-button";
 import { CheckCircleIcon, EditIcon, PrintIcon, UndoIcon } from "@/components/action-icons";
@@ -51,6 +52,9 @@ type PedidoLista = {
     produto_id: string;
     quantidade: number;
     preco_unitario: number;
+    peso_travessa: number | null;
+    peso_total: number | null;
+    preco_kg: number | null;
     subtotal: number;
     produtos: {
       nome: string;
@@ -110,7 +114,7 @@ async function carregarDadosPedidos(tenantId: string, statusFiltro: "todos" | "p
   let pedidosQuery = supabase
     .from("pedidos")
     .select(
-      "id, numero, cliente_id, status, data_entrega_prevista, data_entrega, forma_pagamento, total, created_at, clientes(id, nome), pedido_itens(id, produto_id, quantidade, preco_unitario, subtotal, produtos(nome))",
+      "id, numero, cliente_id, status, data_entrega_prevista, data_entrega, forma_pagamento, total, created_at, clientes(id, nome), pedido_itens(id, produto_id, quantidade, preco_unitario, subtotal, peso_travessa, peso_total, preco_kg, produtos(nome))",
     )
     .eq("tenant_id", tenantId)
     .order("created_at", { ascending: false })
@@ -250,6 +254,8 @@ export default async function PedidosPage({ searchParams }: PageProps) {
                     produto_id: item.produto_id,
                     quantidade: item.quantidade,
                     preco_unitario: item.preco_unitario,
+                    peso_travessa: item.peso_travessa,
+                    peso_total: item.peso_total,
                   })),
                 }
               : null
@@ -350,6 +356,12 @@ export default async function PedidosPage({ searchParams }: PageProps) {
                     <li key={item.id}>
                       {extrairNomeRelacao(item.produtos, "Produto")} - {item.quantidade} un. (
                       {formatarMoeda(item.subtotal)})
+                      {item.peso_travessa && item.peso_total && item.preco_kg ? (
+                        <span className="block text-xs text-foreground/70">
+                          Peso liquido: {formatarPeso(item.peso_total - item.peso_travessa)} x{" "}
+                          {formatarMoeda(item.preco_kg)}/kg
+                        </span>
+                      ) : null}
                     </li>
                   ))}
                 </ul>

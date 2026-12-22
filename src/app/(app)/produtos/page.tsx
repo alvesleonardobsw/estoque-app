@@ -2,6 +2,7 @@ import { getSupabaseClient, hasSupabaseEnv, mensagemErro } from "@/lib/supabase"
 import { requireSession } from "@/lib/auth";
 import { ProdutoForm } from "./produto-form";
 import Link from "next/link";
+import { nomeProdutoKg, precoKgTravessa } from "@/lib/travessa";
 import { EditIcon } from "@/components/action-icons";
 import { CardapioEstoque } from "./cardapio-estoque";
 import { estoqueLivre, somarPorProduto } from "@/lib/estoque";
@@ -65,6 +66,12 @@ function formatarPreco(valor: number) {
     style: "currency",
     currency: "BRL",
   }).format(valor);
+}
+
+// Travessa nao tem preco proprio: usa o do produto de 1kg do mesmo sabor.
+function textoPrecoTravessa(nome: string, produtos: Produto[]) {
+  const precoKg = precoKgTravessa(nome, produtos);
+  return precoKg === null ? `Cadastre "${nomeProdutoKg(nome)}"` : `${formatarPreco(precoKg)}/kg`;
 }
 
 type PageProps = {
@@ -230,7 +237,7 @@ export default async function ProdutosPage({ searchParams }: PageProps) {
                   <td className="px-2 py-2">{produto.nome}</td>
                   <td className="px-2 py-2 capitalize">{obterSaborEfetivo(produto)}</td>
                   <td className="px-2 py-2">
-                    {produto.preco_variavel ? "Definido no pedido" : formatarPreco(produto.preco)}
+                    {produto.preco_variavel ? textoPrecoTravessa(produto.nome, produtos) : formatarPreco(produto.preco)}
                   </td>
                   <td className="px-2 py-2">
                     {produto.preco_variavel ? "Sob encomenda" : produto.estoque_atual}
