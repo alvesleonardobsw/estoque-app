@@ -13,10 +13,10 @@ export async function GET() {
   }
 
   try {
-    const { meses, mesAtual } = await carregarFinanceiro(sessao.tenantId);
+    const { meses, vendas, mesAtual } = await carregarFinanceiro(sessao.tenantId);
     // Abre na aba do mes atual (ou na ultima, se o controle comecar mais para frente).
     const aba = Math.max(0, meses.findIndex((item) => item.mes === mesAtual));
-    return new Response(gerarXlsx(montarPlanilha(meses), aba), {
+    return new Response(gerarXlsx(montarPlanilha(meses, vendas, mesAtual), aba), {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "Content-Disposition": `attachment; filename="Empadas Geral ${mesAtual}.xlsx"`,

@@ -35,6 +35,7 @@ export type PedidoVenda = {
 export type Venda = {
   tipo: "empadinha" | "empadao";
   cliente: string;
+  produto: string;
   data: string;
   forma_pagamento: string | null;
   quantidade: number;
@@ -137,6 +138,7 @@ export function vendasDosPedidos(pedidos: PedidoVenda[]): Venda[] {
     pedido.itens.map((item) => ({
       tipo: /^\s*empadinha/i.test(item.produto.nome) ? ("empadinha" as const) : ("empadao" as const),
       cliente: pedido.cliente,
+      produto: item.produto.nome.trim(),
       data: dataDaVenda(pedido),
       forma_pagamento: pedido.forma_pagamento,
       quantidade: item.quantidade,

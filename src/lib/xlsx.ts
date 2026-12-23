@@ -21,6 +21,9 @@ export type Estilo = {
 // Formula sempre com o valor ja calculado, para aparecer tambem na previa do celular.
 export type Valor = string | number | { formula: string; valor: number };
 
+// Celula com lista para escolher (a setinha do Excel); as opcoes vem de um intervalo da aba.
+export type Lista = { celula: string; opcoes: string };
+
 export type Grafico = {
   titulo: string;
   categorias: { ref: string; valores: string[] };
@@ -37,6 +40,7 @@ export type Aba = {
   larguras: Record<string, number>;
   alturas: Record<number, number>;
   graficos: Grafico[];
+  listas: Lista[];
   congelarLinhas?: number;
 };
 
@@ -49,7 +53,7 @@ const NS_GRAFICO = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 const COR_GRAFICO = "4285F4";
 
 export function novaAba(nome: string): Aba {
-  return { nome, celulas: new Map(), mesclas: [], larguras: {}, alturas: {}, graficos: [] };
+  return { nome, celulas: new Map(), mesclas: [], larguras: {}, alturas: {}, graficos: [], listas: [] };
 }
 
 export function escaparXml(texto: string) {
@@ -62,6 +66,11 @@ export function escaparXml(texto: string) {
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;")
   );
+}
+
+export function letraColuna(numero: number): string {
+  const resto = (numero - 1) % 26;
+  return (numero > 26 ? letraColuna((numero - 1 - resto) / 26) : "") + String.fromCharCode(65 + resto);
 }
 
 export function numeroColuna(letras: string) {
@@ -170,6 +179,15 @@ function xmlAba(aba: Aba, registrar: (estilo: Estilo | undefined) => number) {
   }<sheetData>${dados}</sheetData>${
     aba.mesclas.length
       ? `<mergeCells count="${aba.mesclas.length}">${aba.mesclas.map((ref) => `<mergeCell ref="${ref}"/>`).join("")}</mergeCells>`
+      : ""
+  }${
+    aba.listas.length
+      ? `<dataValidations count="${aba.listas.length}">${aba.listas
+          .map(
+            ({ celula, opcoes }) =>
+              `<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorTitle="Opção inválida" error="Escolha uma das opções da lista." sqref="${celula}"><formula1>${escaparXml(opcoes)}</formula1></dataValidation>`,
+          )
+          .join("")}</dataValidations>`
       : ""
   }<pageMargins left="0.3" right="0.3" top="0.3" bottom="0.3" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToHeight="0"/>${
     aba.graficos.length ? '<drawing r:id="rId1"/>' : ""

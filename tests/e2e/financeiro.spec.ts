@@ -76,7 +76,9 @@ test("saldo inicial, despesa, retirada e pedido pago fecham o mes e saem na plan
     page.getByRole("link", { name: "Baixar planilha" }).click(),
   ]);
   expect(download.suggestedFilename()).toBe(`Empadas Geral ${hoje.slice(0, 7)}.xlsx`);
-  const aba = strFromU8(unzipSync(readFileSync(await download.path()))["xl/worksheets/sheet1.xml"]);
+  const arquivos = unzipSync(readFileSync(await download.path()));
+  const aba = strFromU8(arquivos["xl/worksheets/sheet1.xml"]);
+  expect(strFromU8(arquivos["xl/worksheets/sheet3.xml"])).toContain("Empadão de Frango 500g");
   for (const texto of ["Cliente Financeiro", "Manteiga E2E", "Feira E2E", "<v>1072.5</v>"]) expect(aba).toContain(texto);
 
   await page.getByRole("link", { name: "Editar Manteiga E2E" }).click();

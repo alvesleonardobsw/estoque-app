@@ -48,6 +48,7 @@ export async function carregarFinanceiro(tenantId: string) {
   const saldoInicial = config ? Number(config.saldo_inicial) : 0;
   const primeiroDia = `${mesInicial}-01`;
 
+  // Pedidos de todo o historico: os anteriores ao mes inicial so entram nas estatisticas.
   const [pedidos, lancamentos] = await Promise.all([
     lerTudo<PedidoBanco>((de, ate) =>
       supabase
@@ -56,7 +57,6 @@ export async function carregarFinanceiro(tenantId: string) {
           "status, pago, forma_pagamento, data_entrega_prevista, data_entrega, created_at, clientes(nome), pedido_itens(quantidade, subtotal, produtos(nome, sabor, preco_variavel))",
         )
         .eq("tenant_id", tenantId)
-        .or(`data_entrega_prevista.gte.${primeiroDia},data_entrega_prevista.is.null`)
         .order("created_at")
         .order("id")
         .range(de, ate),
@@ -89,6 +89,7 @@ export async function carregarFinanceiro(tenantId: string) {
     mesInicial,
     mesAtual,
     saldoInicial,
+    vendas,
     meses: fecharMeses({ mesInicial, mesAtual, saldoInicial, vendas, lancamentos }),
   };
 }

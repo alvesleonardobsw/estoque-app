@@ -1,8 +1,10 @@
 // Monta a planilha "Empadas Geral" a partir dos meses fechados, no layout que ja era usado a
-// mao: uma aba por mes (mesmas colunas e cores), o Resultado e as abas de grafico.
+// mao: uma aba por mes (mesmas colunas e cores), o Resultado, as
+// Estatisticas por produto e as abas de grafico.
 
+import { extrairPesoDoNome } from "./produtos";
 import { rotuloMes, type Lancamento, type MesFinanceiro, type Venda } from "./financeiro";
-import { dataExcel, novaAba, type Aba, type Borda, type Estilo, type Valor } from "./xlsx";
+import { dataExcel, letraColuna, novaAba, type Aba, type Borda, type Estilo, type Valor } from "./xlsx";
 
 const MOEDA = '"R$" #,##0.00;-"R$" #,##0.00';
 const DATA = "dd/mm/yyyy";
@@ -324,7 +326,109 @@ function montarAbaGrafico(nome: string, titulo: string, total: Total, meses: Aba
   return aba;
 }
 
-export function montarPlanilha(meses: MesFinanceiro[]): Aba[] {
+const TODOS_MESES = "Todos os meses";
+const GRUPOS = [
+  { tipo: "empadao", rotulo: "Todos os empadões" },
+  { tipo: "empadinha", rotulo: "Todas as empadinhas" },
+] as const;
+
+// Peso em gramas, para listar 200g, 350g, 500g, 1kg; sem peso no nome (travessa) vai no fim.
+function gramas(produto: string) {
+  const peso = extrairPesoDoNome(produto);
+  return peso ? parseInt(peso) * (peso.endsWith("kg") ? 1000 : 1) : Infinity;
+}
+
+function compararProdutos(a: Venda, b: Venda) {
+  const [pesoA, pesoB] = [gramas(a.produto), gramas(b.produto)];
+  return (
+    a.sabor.localeCompare(b.sabor, "pt-BR") ||
+    (pesoA === pesoB ? 0 : pesoA - pesoB) ||
+    a.produto.localeCompare(b.produto, "pt-BR")
+  );
+}
+
+// Escolhe-se produto e mes nas listas e as formulas buscam o resultado nas tabelas ao lado.
+// Usa todas as vendas do sistema, inclusive as de antes do mes inicial do controle.
+function montarEstatisticas(vendas: Venda[], mesAtual: string): Aba {
+  const aba = novaAba("Estatísticas");
+  const meses = [...new Set([mesAtual, ...vendas.map((venda) => venda.data.slice(0, 7))])].sort().reverse();
+
+  // Cada grupo e seguido dos seus produtos, para a soma do grupo ser um intervalo so.
+  const linhas = GRUPOS.flatMap(({ tipo, rotulo }) => {
+    const doGrupo = vendas.filter((venda) => venda.tipo === tipo);
+    const produtos = [...new Map(doGrupo.map((venda) => [venda.produto, venda])).values()].sort(compararProdutos);
+    return [
+      { rotulo, vendas: doGrupo, produtos: produtos.length },
+      ...produtos.map(({ produto }) => ({
+        rotulo: produto,
+        vendas: doGrupo.filter((venda) => venda.produto === produto),
+        produtos: null,
+      })),
+    ];
+  });
+
+  const colunas = [TODOS_MESES, ...meses.map(rotuloMes)].map((titulo, i) => ({ titulo, letra: letraColuna(6 + i) }));
+  const [primeiraColuna, ultimaColuna] = [colunas[0].letra, colunas.at(-1)!.letra];
+  aba.larguras = { A: 3, B: 27, C: 38, D: 5, E: 38 };
+  for (const { letra } of colunas) aba.larguras[letra] = 13;
+  aba.larguras[primeiraColuna] = 18;
+
+  const tabela = (inicio: number, titulo: string, formato: string, somar: (itens: Venda[]) => number) => {
+    escreverFaixa(aba, ["E", ...colunas.map((item) => item.letra)], inicio, titulo, { ...TITULO, tamanho: 14, fundo: "00FF00" });
+    aba.alturas[inicio] = 24;
+    escrever(aba, `E${inicio + 1}`, "Produto", CABECALHO);
+    for (const { letra, titulo: mes } of colunas) escrever(aba, `${letra}${inicio + 1}`, mes, CABECALHO);
+
+    linhas.forEach((linha, i) => {
+      const numero = inicio + 2 + i;
+      aba.alturas[numero] = 24;
+      const destaque: Estilo = linha.produtos === null ? {} : { negrito: true, fundo: "CCCCCC" };
+      escrever(aba, `E${numero}`, linha.rotulo, { ...TEXTO, ...destaque });
+      colunas.forEach(({ letra }, c) => {
+        const valor = somar(c === 0 ? linha.vendas : linha.vendas.filter((venda) => venda.data.startsWith(meses[c - 1])));
+        const formula =
+          c === 0
+            ? `SUM(${colunas[1].letra}${numero}:${ultimaColuna}${numero})`
+            : linha.produtos
+              ? `SUM(${letra}${numero + 1}:${letra}${numero + linha.produtos})`
+              : null;
+        escrever(aba, `${letra}${numero}`, formula ? { formula, valor } : valor, { ...CENTRO, ...destaque, formato });
+      });
+    });
+    return { primeira: inicio + 2, ultima: inicio + 1 + linhas.length };
+  };
+  const quantidades = tabela(2, "QUANTIDADE VENDIDA", '0;-0;"-"', somarQuantidade);
+  const valores = tabela(quantidades.ultima + 3, "VALOR VENDIDO", `${MOEDA};"-"`, somarValor);
+
+  const produtos = `$E$${quantidades.primeira}:$E$${quantidades.ultima}`;
+  const titulosMeses = `$${primeiraColuna}$3:$${ultimaColuna}$3`;
+  const buscar = ({ primeira, ultima }: typeof quantidades, valor: number): Valor => ({
+    formula: `IFERROR(INDEX($${primeiraColuna}$${primeira}:$${ultimaColuna}$${ultima},MATCH($C$4,${produtos},0),MATCH($C$5,${titulosMeses},0)),"")`,
+    valor,
+  });
+
+  escreverFaixa(aba, ["B", "C"], 2, "ESTATÍSTICAS", { ...TITULO, fundo: "00FF00" });
+  const quadro = (linha: number, titulo: string, valor: Valor, cores: Estilo) => {
+    const estilo: Estilo = { negrito: true, tamanho: 13, borda: caixa("thick"), ...cores };
+    escrever(aba, `B${linha}`, titulo, { ...estilo, tamanho: 13, formato: undefined });
+    escrever(aba, `C${linha}`, valor, { ...estilo, alinhamento: "center" });
+  };
+  // Comeca em "todos os empadoes" do mes atual.
+  const iniciais = linhas[0].vendas.filter((venda) => venda.data.startsWith(mesAtual));
+  // Formato texto ("@"): sem ele o Excel troca "Nov - 26" por uma data ao escolher na lista.
+  quadro(4, "PRODUTO", linhas[0].rotulo, { fundo: "FFF2CC", formato: "@" });
+  quadro(5, "MÊS", rotuloMes(mesAtual), { fundo: "FFF2CC", formato: "@" });
+  quadro(7, "QUANT. VENDIDA", buscar(quantidades, somarQuantidade(iniciais)), { fundo: "6D9EEB", cor: "FFFFFF", tamanho: 18 });
+  quadro(8, "VALOR VENDIDO", buscar(valores, somarValor(iniciais)), { fundo: "00FFFF", tamanho: 18, formato: MOEDA });
+  escrever(aba, "B10", "Clique no produto ou no mês e escolha na setinha ao lado.", { italico: true });
+  escrever(aba, "B11", "Conta os pedidos do sistema, entregues ou não.", { italico: true });
+
+  aba.listas.push({ celula: "C4", opcoes: produtos }, { celula: "C5", opcoes: titulosMeses });
+  return aba;
+}
+
+// "vendas" sao todas as do sistema; "meses" tem so as do mes inicial em diante.
+export function montarPlanilha(meses: MesFinanceiro[], vendas: Venda[], mesAtual: string): Aba[] {
   if (meses.length === 0) throw new Error("Nenhum mes para gerar a planilha.");
 
   const abasMes: AbaMes[] = [];
@@ -333,6 +437,7 @@ export function montarPlanilha(meses: MesFinanceiro[]): Aba[] {
   return [
     ...abasMes.map((item) => item.aba),
     montarResultado(abasMes),
+    montarEstatisticas(vendas, mesAtual),
     montarAbaGrafico("Grafico Quant.", "EMPADÕES VENDIDOS", "empadoes", abasMes, "0"),
     montarAbaGrafico("Grafico Vendas R$", "VENDAS R$", "vendas", abasMes, MOEDA),
     montarAbaGrafico("Grafico Despesas", "DESPESAS R$", "despesas", abasMes, MOEDA),
