@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth";
 import { getSupabaseClient, hasSupabaseEnv, mensagemErro } from "@/lib/supabase";
+import { lerFiltroStatus, urlPedidos } from "@/lib/url-pedidos";
 import { ehFormaPagamento } from "@/lib/forma-pagamento";
 import { lerPeso, pesoInvalido } from "@/lib/travessa";
 import { avisarEstoque, fotoEstoqueParaAviso } from "@/lib/aviso-estoque-servidor";
@@ -112,7 +113,7 @@ export async function salvarPedido(_: ActionState, formData: FormData): Promise<
   revalidatePath("/");
 
   if (pedidoId) {
-    redirect("/pedidos");
+    redirect(urlPedidos(lerFiltroStatus(formData.get("status_filtro"))));
   }
 
   return { ok: true, message: "Pedido salvo com sucesso." };

@@ -11,6 +11,7 @@ import { CheckCircleIcon, EditIcon, PrintIcon, UndoIcon } from "@/components/act
 import { rotuloFormaPagamento } from "@/lib/forma-pagamento";
 import { formatarNumeroPedido } from "@/lib/numero-pedido";
 import { formatarData, formatarDataCurta } from "@/lib/datas";
+import { ehUuid, lerFiltroStatus, urlPedidos, type FiltroStatus } from "@/lib/url-pedidos";
 import {
   faltasDosPendentes,
   reservadoPorProduto,
@@ -100,12 +101,16 @@ function montarPendentes(linhas: PendenteBanco[]) {
   return { pendentes, produtosEstoque };
 }
 
-async function carregarDadosPedidos(tenantId: string, statusFiltro: "todos" | "pendente" | "entregue") {
+const COLUNAS_PEDIDO =
+  "id, numero, cliente_id, status, data_entrega_prevista, data_entrega, forma_pagamento, pago, total, created_at, clientes(id, nome), pedido_itens(id, produto_id, quantidade, preco_unitario, subtotal, peso_travessa, peso_total, preco_kg, produtos(nome))";
+
+async function carregarDadosPedidos(tenantId: string, statusFiltro: FiltroStatus, editarId: string) {
   if (!hasSupabaseEnv()) {
     return {
       clientes: [] as Cliente[],
       produtos: [] as Produto[],
       pedidos: [] as PedidoLista[],
+      pedidoEdicao: null,
       pendentes: [] as PendenteBanco[],
       erro: "",
     };
@@ -115,9 +120,7 @@ async function carregarDadosPedidos(tenantId: string, statusFiltro: "todos" | "p
 
   let pedidosQuery = supabase
     .from("pedidos")
-    .select(
-      "id, numero, cliente_id, status, data_entrega_prevista, data_entrega, forma_pagamento, pago, total, created_at, clientes(id, nome), pedido_itens(id, produto_id, quantidade, preco_unitario, subtotal, peso_travessa, peso_total, preco_kg, produtos(nome))",
-    )
+    .select(COLUNAS_PEDIDO)
     .eq("tenant_id", tenantId)
     .order("created_at", { ascending: false })
     .limit(10);
@@ -126,7 +129,7 @@ async function carregarDadosPedidos(tenantId: string, statusFiltro: "todos" | "p
     pedidosQuery = pedidosQuery.eq("status", statusFiltro);
   }
 
-  const [clientesResp, produtosResp, pedidosResp, pendentesResp] = await Promise.all([
+  const [clientesResp, produtosResp, pedidosResp, pendentesResp, edicaoResp] = await Promise.all([
     supabase.from("clientes").select("id, nome").eq("tenant_id", tenantId).order("nome", { ascending: true }),
     supabase
       .from("produtos")
@@ -142,14 +145,25 @@ async function carregarDadosPedidos(tenantId: string, statusFiltro: "todos" | "p
       )
       .eq("tenant_id", tenantId)
       .eq("status", "pendente"),
+    // Busca pelo id: o pedido editado pode estar fora dos 10 da lista.
+    ehUuid(editarId)
+      ? supabase.from("pedidos").select(COLUNAS_PEDIDO).eq("tenant_id", tenantId).eq("id", editarId).maybeSingle()
+      : null,
   ]);
 
-  const erro = mensagemErro(clientesResp.error, produtosResp.error, pedidosResp.error, pendentesResp.error);
+  const erro = mensagemErro(
+    clientesResp.error,
+    produtosResp.error,
+    pedidosResp.error,
+    pendentesResp.error,
+    edicaoResp?.error ?? null,
+  );
 
   return {
     clientes: (clientesResp.data ?? []) as Cliente[],
     produtos: (produtosResp.data ?? []) as Produto[],
     pedidos: (pedidosResp.data ?? []) as PedidoLista[],
+    pedidoEdicao: (edicaoResp?.data ?? null) as PedidoLista | null,
     pendentes: (pendentesResp.data ?? []) as PendenteBanco[],
     erro,
   };
@@ -180,13 +194,15 @@ export default async function PedidosPage({ searchParams }: PageProps) {
   const params = await searchParams;
   const editarId = typeof params.editar === "string" ? params.editar : "";
   const novo = typeof params.novo === "string" ? params.novo : "";
-  const statusFiltro =
-    params.status === "pendente" || params.status === "entregue" ? params.status : "todos";
-  const { clientes, produtos, pedidos, pendentes: pendentesBanco, erro } = await carregarDadosPedidos(
-    sessao.tenantId,
-    statusFiltro,
-  );
-  const pedidoEdicao = pedidos.find((pedido) => pedido.id === editarId);
+  const statusFiltro = lerFiltroStatus(params.status);
+  const {
+    clientes,
+    produtos,
+    pedidos,
+    pedidoEdicao,
+    pendentes: pendentesBanco,
+    erro,
+  } = await carregarDadosPedidos(sessao.tenantId, statusFiltro, editarId);
   const mostrarFormulario = Boolean(pedidoEdicao) || novo === "1";
 
   const { pendentes, produtosEstoque } = montarPendentes(pendentesBanco);
@@ -240,6 +256,12 @@ export default async function PedidosPage({ searchParams }: PageProps) {
         </article>
       ) : null}
 
+      {editarId && !pedidoEdicao && !erro && hasSupabaseEnv() ? (
+        <article className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+          Pedido nao encontrado. Ele pode ter sido excluido.
+        </article>
+      ) : null}
+
       {mostrarFormulario ? (
         <PedidoForm
           key={pedidoEdicao?.id ?? "novo"}
@@ -263,6 +285,7 @@ export default async function PedidosPage({ searchParams }: PageProps) {
               : null
           }
           mostrarCancelarNovo={!pedidoEdicao}
+          statusFiltro={statusFiltro}
         />
       ) : null}
 
@@ -412,7 +435,7 @@ export default async function PedidosPage({ searchParams }: PageProps) {
                     </button>
                   </form>
                     <Link
-                      href={`/pedidos?editar=${pedido.id}`}
+                      href={urlPedidos(statusFiltro, pedido.id)}
                       className="rounded-md border border-black/20 p-2 text-xs"
                       aria-label="Editar pedido"
                       title="Editar pedido"

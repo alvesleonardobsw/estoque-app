@@ -1,5 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apagarTenant, bancoServico, criarCliente, criarProduto } from "../db/helpers";
+import {
+  apagarTenant,
+  atualizarStatus,
+  bancoServico,
+  criarCliente,
+  criarProduto,
+  lerPedido,
+  registrarPedido,
+} from "../db/helpers";
 
 const db = bancoServico();
 const tenant = process.env.E2E_TENANT!;
@@ -104,4 +112,46 @@ test("avisa quando falta estoque, mas deixa salvar, e a lista mostra o que falta
   await expect(
     page.getByText("Sem estoque para entregar: Empadão de Frango E2E 350g (faltam 1)"),
   ).toBeVisible();
+});
+
+// Regressao: fix(pedidos). No filtro "Pendentes", editar um pedido fora dos 10 mais recentes
+// voltava para "Todos" sem abrir o formulario, porque ele so era procurado entre os da lista.
+test("regressao: editar um pedido antigo pelo filtro abre o formulario e mantem o filtro", async ({ page }) => {
+  const clienteAntigo = await criarCliente(db, tenant, "Cliente Antigo E2E");
+  const produto = await criarProduto(db, tenant, { nome: "Empadão de Palmito E2E 350g", preco: 30, estoque: 50 });
+  const antigo = await registrarPedido(db, tenant, clienteAntigo, [{ produto_id: produto, quantidade: 1 }]);
+  for (let i = 0; i < 10; i++) {
+    const recente = await registrarPedido(db, tenant, clienteId, [{ produto_id: produto, quantidade: 1 }]);
+    await atualizarStatus(db, tenant, recente, "entregue");
+  }
+
+  await entrar(page);
+  await page.goto("/pedidos?status=pendente");
+  const editar = page.locator(`a[title="Editar pedido"][href*="${antigo}"]`);
+  const formulario = page.getByRole("heading", { name: "Editar pedido" });
+
+  await editar.click();
+  await expect(formulario).toBeVisible();
+  await expect(cliente(page)).toHaveValue(clienteAntigo);
+  await expect(page).toHaveURL(/status=pendente/);
+
+  await page.getByRole("link", { name: "Cancelar" }).click();
+  await expect(formulario).toHaveCount(0);
+  await expect(page).toHaveURL(/\/pedidos\?status=pendente$/);
+
+  await editar.click();
+  await page.getByRole("button", { name: "Aumentar quantidade" }).first().click();
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(formulario).toHaveCount(0);
+  await expect(page).toHaveURL(/\/pedidos\?status=pendente$/);
+  expect((await lerPedido(db, antigo))?.pedido_itens[0].quantidade).toBe(2);
+});
+
+test("editar um pedido que nao existe mostra um aviso", async ({ page }) => {
+  await entrar(page);
+  for (const id of [crypto.randomUUID(), "invalido"]) {
+    await page.goto(`/pedidos?editar=${id}`);
+    await expect(page.getByText("Pedido nao encontrado.")).toBeVisible();
+    await expect(page.getByText("Nao foi possivel carregar pedidos")).toHaveCount(0);
+  }
 });

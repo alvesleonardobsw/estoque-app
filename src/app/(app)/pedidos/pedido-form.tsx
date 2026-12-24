@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import Link from "next/link";
 import { salvarPedido } from "./actions";
 import { TrashIcon } from "@/components/action-icons";
+import { urlPedidos, type FiltroStatus } from "@/lib/url-pedidos";
 import { faltasNoPedido, type Disponibilidade, type FaltaNoPedido } from "@/lib/estoque";
 import { calcularTravessa, formatarPeso, lerPeso, nomeProdutoKg, pesoInvalido, precoKgTravessa } from "@/lib/travessa";
 
@@ -195,6 +196,7 @@ export function PedidoForm({
   disponibilidade,
   pedidoEdicao,
   mostrarCancelarNovo,
+  statusFiltro,
 }: {
   clientes: ClienteOption[];
   produtos: ProdutoOption[];
@@ -202,6 +204,8 @@ export function PedidoForm({
   disponibilidade: Record<string, Disponibilidade>;
   pedidoEdicao: PedidoEdicao | null;
   mostrarCancelarNovo: boolean;
+  // Filtro da lista, para voltar a ele depois de salvar ou cancelar.
+  statusFiltro: FiltroStatus;
 }) {
   const [state, formAction, isPending] = useActionState(salvarPedido, initialState);
   const emEdicao = Boolean(pedidoEdicao);
@@ -286,6 +290,7 @@ export function PedidoForm({
     <form action={formAction} className="space-y-4 rounded-xl border border-black/10 bg-surface p-4">
       <h2 className="text-lg font-medium">{emEdicao ? "Editar pedido" : "Novo pedido"}</h2>
       <input type="hidden" name="pedido_id" value={pedidoEdicao?.id ?? ""} />
+      <input type="hidden" name="status_filtro" value={statusFiltro} />
 
       <label className="flex max-w-lg flex-col gap-1 text-sm">
         Cliente
@@ -521,7 +526,7 @@ export function PedidoForm({
 
       {emEdicao || mostrarCancelarNovo ? (
         <Link
-          href="/pedidos"
+          href={urlPedidos(statusFiltro)}
           className="ml-2 inline-block rounded-lg border border-black/20 px-4 py-2 text-sm font-medium"
         >
           Cancelar
