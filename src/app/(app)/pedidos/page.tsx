@@ -82,7 +82,7 @@ function primeiro<T>(relacao: Relacao<T>) {
   return Array.isArray(relacao) ? (relacao[0] ?? null) : relacao;
 }
 
-// Todos os pendentes (nao so os 10 da lista), para saber o que esta reservado e o que falta.
+// Todos os pendentes (nao so os 20 da lista), para saber o que esta reservado e o que falta.
 function montarPendentes(linhas: PendenteBanco[]) {
   const pendentes: PedidoPendente[] = [];
   const produtosEstoque = new Map<string, ProdutoEstoque>();
@@ -123,7 +123,7 @@ async function carregarDadosPedidos(tenantId: string, statusFiltro: FiltroStatus
     .select(COLUNAS_PEDIDO)
     .eq("tenant_id", tenantId)
     .order("created_at", { ascending: false })
-    .limit(10);
+    .limit(20);
 
   if (statusFiltro !== "todos") {
     pedidosQuery = pedidosQuery.eq("status", statusFiltro);
@@ -145,7 +145,7 @@ async function carregarDadosPedidos(tenantId: string, statusFiltro: FiltroStatus
       )
       .eq("tenant_id", tenantId)
       .eq("status", "pendente"),
-    // Busca pelo id: o pedido editado pode estar fora dos 10 da lista.
+    // Busca pelo id: o pedido editado pode estar fora dos 20 da lista.
     ehUuid(editarId)
       ? supabase.from("pedidos").select(COLUNAS_PEDIDO).eq("tenant_id", tenantId).eq("id", editarId).maybeSingle()
       : null,

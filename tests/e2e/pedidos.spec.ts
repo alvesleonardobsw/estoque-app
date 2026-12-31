@@ -114,13 +114,13 @@ test("avisa quando falta estoque, mas deixa salvar, e a lista mostra o que falta
   ).toBeVisible();
 });
 
-// Regressao: fix(pedidos). No filtro "Pendentes", editar um pedido fora dos 10 mais recentes
+// Regressao: fix(pedidos). No filtro "Pendentes", editar um pedido fora dos 20 mais recentes
 // voltava para "Todos" sem abrir o formulario, porque ele so era procurado entre os da lista.
 test("regressao: editar um pedido antigo pelo filtro abre o formulario e mantem o filtro", async ({ page }) => {
   const clienteAntigo = await criarCliente(db, tenant, "Cliente Antigo E2E");
   const produto = await criarProduto(db, tenant, { nome: "Empadão de Palmito E2E 350g", preco: 30, estoque: 50 });
   const antigo = await registrarPedido(db, tenant, clienteAntigo, [{ produto_id: produto, quantidade: 1 }]);
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 20; i++) {
     const recente = await registrarPedido(db, tenant, clienteId, [{ produto_id: produto, quantidade: 1 }]);
     await atualizarStatus(db, tenant, recente, "entregue");
   }
