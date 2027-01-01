@@ -102,6 +102,12 @@ export function somarMeses(mes: string, quantos: number) {
   return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, "0")}`;
 }
 
+// Do primeiro instante do mes (inclusive) ao do mes seguinte (exclusive), no horario de
+// Brasilia, para filtrar timestamps no banco. O Brasil nao tem horario de verao desde 2019.
+export function limitesDoMes(mes: string) {
+  return { inicio: `${mes}-01T00:00:00-03:00`, fim: `${somarMeses(mes, 1)}-01T00:00:00-03:00` };
+}
+
 // "1.234,56", "1234,56", "1234.56" ou "R$ 20" -> numero; qualquer outra coisa -> null.
 export function lerValor(texto: string) {
   const limpo = texto.replace(/R\$/i, "").replace(/\s/g, "");

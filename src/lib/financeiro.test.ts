@@ -6,6 +6,7 @@ import {
   fecharMeses,
   lerQuantidade,
   lerValor,
+  limitesDoMes,
   rotuloMes,
   somarMeses,
   vendasDosPedidos,
@@ -172,5 +173,9 @@ describe("meses", () => {
   it("vira o ano nos dois sentidos", () => {
     expect(somarMeses("2026-12", 1)).toBe("2027-01");
     expect(somarMeses("2026-01", -1)).toBe("2025-12");
+    expect(limitesDoMes("2026-12")).toEqual({
+      inicio: "2026-12-01T00:00:00-03:00",
+      fim: "2027-01-01T00:00:00-03:00",
+    });
   });
 });

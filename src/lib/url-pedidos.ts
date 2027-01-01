@@ -4,10 +4,12 @@ export function lerFiltroStatus(valor: unknown): FiltroStatus {
   return valor === "pendente" || valor === "entregue" ? valor : "todos";
 }
 
-// Endereco da lista de pedidos, mantendo o filtro ao editar, salvar ou cancelar.
-export function urlPedidos(filtro: FiltroStatus, editarId?: string) {
+// Endereco da lista de pedidos, mantendo o filtro e o mes ao editar, salvar ou cancelar.
+// Mes vazio e o mes atual.
+export function urlPedidos(filtro: FiltroStatus, mes = "", editarId = "") {
   const params = new URLSearchParams();
   if (filtro !== "todos") params.set("status", filtro);
+  if (mes) params.set("mes", mes);
   if (editarId) params.set("editar", editarId);
   const busca = params.toString();
   return busca ? `/pedidos?${busca}` : "/pedidos";

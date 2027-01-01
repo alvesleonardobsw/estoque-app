@@ -8,6 +8,7 @@ import {
   lerPedido,
   registrarPedido,
 } from "../db/helpers";
+import { diaEmBrasilia, rotuloMes, somarMeses } from "../../src/lib/financeiro";
 
 const db = bancoServico();
 const tenant = process.env.E2E_TENANT!;
@@ -48,6 +49,16 @@ async function preencherItem(page: Page, sabor: string, produtoId: string, quant
     await page.getByRole("button", { name: "Aumentar quantidade" }).first().click();
   }
 }
+
+const mesAtual = () => diaEmBrasilia(new Date().toISOString()).slice(0, 7);
+
+async function criarEm(pedidoId: string, criadoEm: string) {
+  const { error } = await db.from("pedidos").update({ created_at: criadoEm }).eq("tenant_id", tenant).eq("id", pedidoId);
+  if (error) throw new Error(error.message);
+}
+
+const linkEditar = (page: Page, pedidoId: string) =>
+  page.locator(`a[title="Editar pedido"][href*="${pedidoId}"]`);
 
 async function contarPedidos() {
   const { data, error } = await db
@@ -114,20 +125,17 @@ test("avisa quando falta estoque, mas deixa salvar, e a lista mostra o que falta
   ).toBeVisible();
 });
 
-// Regressao: fix(pedidos). No filtro "Pendentes", editar um pedido fora dos 20 mais recentes
+// Regressao: fix(pedidos). No filtro "Pendentes", editar um pedido fora da lista
 // voltava para "Todos" sem abrir o formulario, porque ele so era procurado entre os da lista.
 test("regressao: editar um pedido antigo pelo filtro abre o formulario e mantem o filtro", async ({ page }) => {
   const clienteAntigo = await criarCliente(db, tenant, "Cliente Antigo E2E");
   const produto = await criarProduto(db, tenant, { nome: "Empadão de Palmito E2E 350g", preco: 30, estoque: 50 });
   const antigo = await registrarPedido(db, tenant, clienteAntigo, [{ produto_id: produto, quantidade: 1 }]);
-  for (let i = 0; i < 20; i++) {
-    const recente = await registrarPedido(db, tenant, clienteId, [{ produto_id: produto, quantidade: 1 }]);
-    await atualizarStatus(db, tenant, recente, "entregue");
-  }
+  await criarEm(antigo, `${somarMeses(mesAtual(), -1)}-15T12:00:00-03:00`);
 
   await entrar(page);
   await page.goto("/pedidos?status=pendente");
-  const editar = page.locator(`a[title="Editar pedido"][href*="${antigo}"]`);
+  const editar = linkEditar(page, antigo);
   const formulario = page.getByRole("heading", { name: "Editar pedido" });
 
   await editar.click();
@@ -145,6 +153,42 @@ test("regressao: editar um pedido antigo pelo filtro abre o formulario e mantem 
   await expect(formulario).toHaveCount(0);
   await expect(page).toHaveURL(/\/pedidos\?status=pendente$/);
   expect((await lerPedido(db, antigo))?.pedido_itens[0].quantidade).toBe(2);
+
+  // Sem o filtro, a lista e a do mes atual e o pedido antigo nao esta nela.
+  await page.goto(`/pedidos?editar=${antigo}`);
+  await expect(formulario).toBeVisible();
+  await expect(cliente(page)).toHaveValue(clienteAntigo);
+});
+
+test("a lista mostra todos os pedidos do mes e navega entre os meses", async ({ page }) => {
+  const anterior = somarMeses(mesAtual(), -1);
+  const produto = await criarProduto(db, tenant, { nome: "Empadão do Mês E2E 350g", preco: 30, estoque: 50 });
+  const ids: string[] = [];
+  for (let i = 0; i < 22; i++) {
+    ids.push(await registrarPedido(db, tenant, clienteId, [{ produto_id: produto, quantidade: 1 }]));
+  }
+  // Ultimo minuto do mes anterior em Brasilia, que em UTC ja e o mes atual.
+  const virada = ids[0];
+  await criarEm(virada, new Date(Date.parse(`${mesAtual()}-01T00:00:00-03:00`) - 60_000).toISOString());
+  await atualizarStatus(db, tenant, virada, "entregue");
+
+  await entrar(page);
+  await page.goto("/pedidos");
+  for (const id of ids.slice(1)) await expect(linkEditar(page, id)).toHaveCount(1);
+  await expect(linkEditar(page, virada)).toHaveCount(0);
+
+  await page.getByRole("link", { name: rotuloMes(anterior) }).click();
+  await expect(page).toHaveURL(new RegExp(`mes=${anterior}$`));
+  await expect(linkEditar(page, virada)).toHaveCount(1);
+  await expect(linkEditar(page, ids[1])).toHaveCount(0);
+
+  await linkEditar(page, virada).click();
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page).toHaveURL(new RegExp(`/pedidos\\?mes=${anterior}$`));
+
+  await page.getByRole("link", { name: rotuloMes(mesAtual()) }).click();
+  await expect(page).toHaveURL(/\/pedidos$/);
+  await expect(linkEditar(page, ids[1])).toHaveCount(1);
 });
 
 test("editar um pedido que nao existe mostra um aviso", async ({ page }) => {

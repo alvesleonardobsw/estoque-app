@@ -197,6 +197,7 @@ export function PedidoForm({
   pedidoEdicao,
   mostrarCancelarNovo,
   statusFiltro,
+  mesFiltro,
 }: {
   clientes: ClienteOption[];
   produtos: ProdutoOption[];
@@ -206,6 +207,7 @@ export function PedidoForm({
   mostrarCancelarNovo: boolean;
   // Filtro da lista, para voltar a ele depois de salvar ou cancelar.
   statusFiltro: FiltroStatus;
+  mesFiltro: string;
 }) {
   const [state, formAction, isPending] = useActionState(salvarPedido, initialState);
   const emEdicao = Boolean(pedidoEdicao);
@@ -291,6 +293,7 @@ export function PedidoForm({
       <h2 className="text-lg font-medium">{emEdicao ? "Editar pedido" : "Novo pedido"}</h2>
       <input type="hidden" name="pedido_id" value={pedidoEdicao?.id ?? ""} />
       <input type="hidden" name="status_filtro" value={statusFiltro} />
+      <input type="hidden" name="mes_filtro" value={mesFiltro} />
 
       <label className="flex max-w-lg flex-col gap-1 text-sm">
         Cliente
@@ -526,7 +529,7 @@ export function PedidoForm({
 
       {emEdicao || mostrarCancelarNovo ? (
         <Link
-          href={urlPedidos(statusFiltro)}
+          href={urlPedidos(statusFiltro, mesFiltro)}
           className="ml-2 inline-block rounded-lg border border-black/20 px-4 py-2 text-sm font-medium"
         >
           Cancelar

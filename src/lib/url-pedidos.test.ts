@@ -11,10 +11,15 @@ describe("url da lista de pedidos", () => {
 
   // Regressao: fix(pedidos). O link de editar perdia o filtro e voltava para "Todos".
   it("regressao: mantem o filtro ao editar e ao voltar", () => {
-    expect(urlPedidos("pendente", "abc")).toBe("/pedidos?status=pendente&editar=abc");
+    expect(urlPedidos("pendente", "", "abc")).toBe("/pedidos?status=pendente&editar=abc");
     expect(urlPedidos("pendente")).toBe("/pedidos?status=pendente");
-    expect(urlPedidos("todos", "abc")).toBe("/pedidos?editar=abc");
+    expect(urlPedidos("todos", "", "abc")).toBe("/pedidos?editar=abc");
     expect(urlPedidos("todos")).toBe("/pedidos");
+  });
+
+  it("mantem o mes escolhido", () => {
+    expect(urlPedidos("todos", "2026-12")).toBe("/pedidos?mes=2026-12");
+    expect(urlPedidos("entregue", "2026-12", "abc")).toBe("/pedidos?status=entregue&mes=2026-12&editar=abc");
   });
 
   it("reconhece uuid", () => {

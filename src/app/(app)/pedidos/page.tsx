@@ -11,6 +11,7 @@ import { CheckCircleIcon, EditIcon, PrintIcon, UndoIcon } from "@/components/act
 import { rotuloFormaPagamento } from "@/lib/forma-pagamento";
 import { formatarNumeroPedido } from "@/lib/numero-pedido";
 import { formatarData, formatarDataCurta } from "@/lib/datas";
+import { diaEmBrasilia, ehMes, limitesDoMes, rotuloMes, somarMeses } from "@/lib/financeiro";
 import { ehUuid, lerFiltroStatus, urlPedidos, type FiltroStatus } from "@/lib/url-pedidos";
 import {
   faltasDosPendentes,
@@ -82,7 +83,7 @@ function primeiro<T>(relacao: Relacao<T>) {
   return Array.isArray(relacao) ? (relacao[0] ?? null) : relacao;
 }
 
-// Todos os pendentes (nao so os 20 da lista), para saber o que esta reservado e o que falta.
+// Todos os pendentes (nao so os do mes da lista), para saber o que esta reservado e o que falta.
 function montarPendentes(linhas: PendenteBanco[]) {
   const pendentes: PedidoPendente[] = [];
   const produtosEstoque = new Map<string, ProdutoEstoque>();
@@ -104,7 +105,7 @@ function montarPendentes(linhas: PendenteBanco[]) {
 const COLUNAS_PEDIDO =
   "id, numero, cliente_id, status, data_entrega_prevista, data_entrega, forma_pagamento, pago, total, created_at, clientes(id, nome), pedido_itens(id, produto_id, quantidade, preco_unitario, subtotal, peso_travessa, peso_total, preco_kg, produtos(nome))";
 
-async function carregarDadosPedidos(tenantId: string, statusFiltro: FiltroStatus, editarId: string) {
+async function carregarDadosPedidos(tenantId: string, statusFiltro: FiltroStatus, mes: string, editarId: string) {
   if (!hasSupabaseEnv()) {
     return {
       clientes: [] as Cliente[],
@@ -122,11 +123,15 @@ async function carregarDadosPedidos(tenantId: string, statusFiltro: FiltroStatus
     .from("pedidos")
     .select(COLUNAS_PEDIDO)
     .eq("tenant_id", tenantId)
-    .order("created_at", { ascending: false })
-    .limit(20);
+    .order("created_at", { ascending: false });
 
   if (statusFiltro !== "todos") {
     pedidosQuery = pedidosQuery.eq("status", statusFiltro);
+  }
+  // Os pendentes aparecem todos: um pedido por entregar nao pode sumir na virada do mes.
+  if (statusFiltro !== "pendente") {
+    const { inicio, fim } = limitesDoMes(mes);
+    pedidosQuery = pedidosQuery.gte("created_at", inicio).lt("created_at", fim);
   }
 
   const [clientesResp, produtosResp, pedidosResp, pendentesResp, edicaoResp] = await Promise.all([
@@ -145,7 +150,7 @@ async function carregarDadosPedidos(tenantId: string, statusFiltro: FiltroStatus
       )
       .eq("tenant_id", tenantId)
       .eq("status", "pendente"),
-    // Busca pelo id: o pedido editado pode estar fora dos 20 da lista.
+    // Busca pelo id: o pedido editado pode estar fora do mes da lista.
     ehUuid(editarId)
       ? supabase.from("pedidos").select(COLUNAS_PEDIDO).eq("tenant_id", tenantId).eq("id", editarId).maybeSingle()
       : null,
@@ -186,7 +191,7 @@ function extrairNomeRelacao(
 }
 
 type PageProps = {
-  searchParams: Promise<{ editar?: string; novo?: string; status?: string }>;
+  searchParams: Promise<{ editar?: string; novo?: string; status?: string; mes?: string }>;
 };
 
 export default async function PedidosPage({ searchParams }: PageProps) {
@@ -195,6 +200,11 @@ export default async function PedidosPage({ searchParams }: PageProps) {
   const editarId = typeof params.editar === "string" ? params.editar : "";
   const novo = typeof params.novo === "string" ? params.novo : "";
   const statusFiltro = lerFiltroStatus(params.status);
+  const mesAtual = diaEmBrasilia(new Date().toISOString()).slice(0, 7);
+  const mes = ehMes(params.mes) && params.mes < mesAtual ? params.mes : mesAtual;
+  // Na URL, o mes atual fica de fora. Os pendentes nao sao separados por mes.
+  const mesNaUrl = (valor: string) => (valor === mesAtual ? "" : valor);
+  const mesFiltro = statusFiltro === "pendente" ? "" : mesNaUrl(mes);
   const {
     clientes,
     produtos,
@@ -202,7 +212,7 @@ export default async function PedidosPage({ searchParams }: PageProps) {
     pedidoEdicao,
     pendentes: pendentesBanco,
     erro,
-  } = await carregarDadosPedidos(sessao.tenantId, statusFiltro, editarId);
+  } = await carregarDadosPedidos(sessao.tenantId, statusFiltro, mes, editarId);
   const mostrarFormulario = Boolean(pedidoEdicao) || novo === "1";
 
   const { pendentes, produtosEstoque } = montarPendentes(pendentesBanco);
@@ -286,6 +296,7 @@ export default async function PedidosPage({ searchParams }: PageProps) {
           }
           mostrarCancelarNovo={!pedidoEdicao}
           statusFiltro={statusFiltro}
+          mesFiltro={mesFiltro}
         />
       ) : null}
 
@@ -305,10 +316,12 @@ export default async function PedidosPage({ searchParams }: PageProps) {
 
       <article className="rounded-xl border border-black/10 bg-surface p-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-lg font-medium">Ultimos pedidos</h2>
+          <h2 className="text-lg font-medium">
+            {statusFiltro === "pendente" ? "Pedidos pendentes" : "Pedidos do mês"}
+          </h2>
           <div className="flex gap-2 text-xs">
             <Link
-              href="/pedidos?status=todos"
+              href={urlPedidos("todos", mesFiltro)}
               className={`rounded-md border px-2 py-1 ${
                 statusFiltro === "todos" ? "border-primary bg-primary text-primary-contrast" : "border-black/20"
               }`}
@@ -316,7 +329,7 @@ export default async function PedidosPage({ searchParams }: PageProps) {
               Todos
             </Link>
             <Link
-              href="/pedidos?status=pendente"
+              href={urlPedidos("pendente")}
               className={`rounded-md border px-2 py-1 ${
                 statusFiltro === "pendente" ? "border-primary bg-primary text-primary-contrast" : "border-black/20"
               }`}
@@ -324,7 +337,7 @@ export default async function PedidosPage({ searchParams }: PageProps) {
               Pendentes
             </Link>
             <Link
-              href="/pedidos?status=entregue"
+              href={urlPedidos("entregue", mesFiltro)}
               className={`rounded-md border px-2 py-1 ${
                 statusFiltro === "entregue" ? "border-primary bg-primary text-primary-contrast" : "border-black/20"
               }`}
@@ -334,8 +347,32 @@ export default async function PedidosPage({ searchParams }: PageProps) {
           </div>
         </div>
 
+        {statusFiltro !== "pendente" ? (
+          <nav className="mt-3 flex items-center justify-between gap-2" aria-label="Mês">
+            <Link
+              href={urlPedidos(statusFiltro, somarMeses(mes, -1))}
+              className="rounded-lg border border-black/20 px-3 py-2 text-sm"
+            >
+              ← {rotuloMes(somarMeses(mes, -1))}
+            </Link>
+            <p className="font-semibold">{rotuloMes(mes)}</p>
+            {mes < mesAtual ? (
+              <Link
+                href={urlPedidos(statusFiltro, mesNaUrl(somarMeses(mes, 1)))}
+                className="rounded-lg border border-black/20 px-3 py-2 text-sm"
+              >
+                {rotuloMes(somarMeses(mes, 1))} →
+              </Link>
+            ) : (
+              <span />
+            )}
+          </nav>
+        ) : null}
+
         {pedidos.length === 0 ? (
-          <p className="mt-3 text-sm text-foreground/70">Nenhum pedido criado ainda.</p>
+          <p className="mt-3 text-sm text-foreground/70">
+            {statusFiltro === "pendente" ? "Nenhum pedido pendente." : "Nenhum pedido neste mês."}
+          </p>
         ) : (
           <div className="mt-3 space-y-3">
             {pedidos.map((pedido) => (
@@ -435,7 +472,7 @@ export default async function PedidosPage({ searchParams }: PageProps) {
                     </button>
                   </form>
                     <Link
-                      href={urlPedidos(statusFiltro, pedido.id)}
+                      href={urlPedidos(statusFiltro, mesFiltro, pedido.id)}
                       className="rounded-md border border-black/20 p-2 text-xs"
                       aria-label="Editar pedido"
                       title="Editar pedido"
